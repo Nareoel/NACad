@@ -2,6 +2,9 @@
 # nacad_geom: GL-free geometry library (C++20 + Eigen)
 # -----------------------------------------------------------
 add_library(nacad_geom STATIC
+    geom/BoundingBox.cpp
+    geom/IndexedMesh.cpp
+    geom/Normals.cpp
     geom/Version.cpp
 )
 add_library(nacad::geom ALIAS nacad_geom)
@@ -20,6 +23,9 @@ target_link_libraries(nacad_geom
 if(NACAD_BUILD_TESTS)
     add_executable(nacad_geom_tests
         tests/test_main.cpp
+        tests/test_bounding_box.cpp
+        tests/test_indexed_mesh.cpp
+        tests/test_normals.cpp
         tests/test_smoke.cpp
     )
     target_link_libraries(nacad_geom_tests PRIVATE

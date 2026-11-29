@@ -17,7 +17,7 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
 ```
 
 - All dependencies come in through `FetchContent` and are downloaded and built inside each build dir
-  (`<build>/_deps/`). Build dirs share nothing, so CLion and the terminal (any generator, any CMake
+  (`<build>/_deps/`). Build dirs share nothing, so an IDE and the terminal (any generator, any CMake
   version) can't break each other. The first configure of every build dir needs network access and is
   slow (assimp). `CMakeLists.txt` sets `CMAKE_POLICY_VERSION_MINIMUM 3.5`, so CMake ≥ 4 accepts glad's
   old `cmake_minimum_required` without extra flags.
@@ -26,8 +26,8 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
 - **Assets are found next to the executable**, not via the CWD: at startup `App` takes the first of
   `<exe dir>/..` (the build root), `<exe dir>` and the CWD that contains `shaders/shader.vs`
   (`Viewer::findAssetRoot`), prints it as `Asset root: ...` and loads `shaders/`, `samples/` and
-  `imgui.ini` from there. So `./build/Debug/bin/NACad` works from any folder, and so does CLion's
-  default run configuration.
+  `imgui.ini` from there. So `./build/Debug/bin/NACad` works from any folder, and so does an IDE's
+  run configuration.
 - At startup the console prints `OpenGL renderer: ...` and `GLFW platform: ...`; the ImGui window shows
   the FPS. On Linux GLFW uses Wayland when available; `NACAD_GLFW_PLATFORM=x11 ./bin/NACad` forces X11
   (XWayland). On hybrid-GPU laptops the app starts on the integrated GPU; `switcherooctl launch
@@ -37,7 +37,8 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
   `samples/backpack/backpack.obj` (the learnopengl backpack) and
   `samples/spider/Only_Spider_with_Animations_Export.obj`. If they are missing, loading fails with
   console messages and nothing crashes.
-- `cmake-build-debug/` is a CLion build dir and has `compile_commands.json`.
+- clangd and clang-tidy need a `compile_commands.json`: configure the build dir with
+  `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
 - Code style: `.clang-format` (Google base, 4-space indent, 110 column limit, `SortIncludes: false`, so
   keep the include order as it is).
 
@@ -139,8 +140,17 @@ A GL-free static library (pure C++20 + Eigen; no OpenGL, GLFW, ImGui or assimp),
 `nacad::geom`. The viewer (`NACad`) links it. Each header sits next to its source in `geom/geom/`
 (`Version.h` + `Version.cpp`) and is included with the prefix, `#include "geom/Version.h"`, which keeps
 it apart from the viewer's own headers (e.g. `core/Camera.h`). Tests are in `geom/tests/`
-(`test_main.cpp` only holds the doctest main). Namespace `Geom`. Currently only `Version.h`
-(`Geom::version()` returns `"0.1.0"`). The geometry `Geom::Mesh` (half-edge) and friends will live here.
+(`test_main.cpp` only holds the doctest main; `TestMeshes.h` builds the shared test meshes: unit and
+regular tetrahedron, unit cube with a fan and a symmetric triangulation). Namespace `Geom`. The
+half-edge `Geom::Mesh` (day 6) will be built from a repaired `IndexedMesh`.
+
+| File | Role |
+|---|---|
+| `Version.h/.cpp` | `Geom::version()` returns `"0.1.0"`. |
+| `Types.h` | `Scalar` (= `double`, used everywhere in geom), `Vec3` (`Eigen::Matrix<Scalar, 3, 1>`), `Index` (`uint32_t`), `Triangle` (`std::array<Index, 3>`). |
+| `BoundingBox.h/.cpp` | `BoundingBox` around `Eigen::AlignedBox`: `extend(point / box)`, `isEmpty`, `min`, `max`, `center`, `sizes`, `diagonalLength`; an empty box (the default) returns zero for all of them, never ±DBL_MAX. Free `boundingBox(span<const Vec3>)`. |
+| `IndexedMesh.h/.cpp` | `IndexedMesh {positions, triangles}`: the triangle soup readers produce (may be unwelded or broken). `hasValidIndices(mesh)` (every index < `positions.size()`), `boundingBox(mesh)` (over all positions, unreferenced ones too). |
+| `Normals.h/.cpp` | `faceAreas`, `faceNormals` (unit, zero for a degenerate face) and `vertexNormals(mesh, NormalWeighting::{Area (default), Angle})` (zero for isolated vertices). All return `std::nullopt` on an out-of-range index. Tiny faces are handled with `stableNorm`/`stableNormalized`. |
 
 
 ## Source map (`viewer/`, ~1.5k LOC)

@@ -1,5 +1,5 @@
 # -----------------------------------------------------------
-# nacad_geom: GL-free geometry library (C++20 + Eigen)
+# nacad_geom: GL-free geometry library (C++23 + Eigen)
 # -----------------------------------------------------------
 add_library(nacad_geom STATIC
     geom/BoundingBox.cpp
@@ -11,7 +11,7 @@ add_library(nacad::geom ALIAS nacad_geom)
 
 # headers sit next to their sources and are included with the prefix, e.g. "geom/Version.h"
 target_include_directories(nacad_geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_features(nacad_geom PUBLIC cxx_std_20)
+target_compile_features(nacad_geom PUBLIC cxx_std_23)
 target_link_libraries(nacad_geom
     PUBLIC Eigen3::Eigen
     PRIVATE nacad_options nacad_dev_options

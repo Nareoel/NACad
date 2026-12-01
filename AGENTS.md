@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for AI agents working in **NACad**, a C++20 / OpenGL 3.3 core 3D model viewer (planned editor),
+Guide for AI agents working in **NACad**, a C++23 / OpenGL 3.3 core 3D model viewer (planned editor),
 built on the learnopengl.com approach. It also builds for the browser (Emscripten, WebGL2).
 
 ## Rules
@@ -115,6 +115,8 @@ New test files go in `geom/tests/test_<module>.cpp` (geometry) or `viewer/tests/
 
 ## Dependencies (pinned in CMakeLists.txt)
 
+Compiler: a C++23 standard library is needed (GCC ≥ 12, Clang/libc++ ≥ 16, MSVC 2022 17.3+).
+
 Viewer only: glad v0.1.36, GLFW 3.4, assimp v5.3.1, stb (a pinned commit from before
 `stb_image_resize2.h` moved to `deprecated/`), Dear ImGui v1.92.0 (built as a local static lib with
 the glfw and opengl3 backends), nativefiledialog-extended v1.2.1 (linked but not used yet). The web
@@ -136,7 +138,7 @@ run under Node and report their exit code).
 
 ## `geom/`: the `nacad_geom` library
 
-A GL-free static library (pure C++20 + Eigen; no OpenGL, GLFW, ImGui or assimp), CMake alias
+A GL-free static library (pure C++23 + Eigen; no OpenGL, GLFW, ImGui or assimp), CMake alias
 `nacad::geom`. The viewer (`NACad`) links it. Each header sits next to its source in `geom/geom/`
 (`Version.h` + `Version.cpp`) and is included with the prefix, `#include "geom/Version.h"`, which keeps
 it apart from the viewer's own headers (e.g. `core/Camera.h`). Tests are in `geom/tests/`
@@ -160,7 +162,7 @@ explicitly in `viewer/CMakeLists.txt`, so add every new `.cpp` there.
 
 ### `viewer/core/`: the `nacad_viewer_core` library
 
-A GL-free static library (C++20 + glm only), CMake alias `nacad::viewer_core`, included with the
+A GL-free static library (C++23 + glm only), CMake alias `nacad::viewer_core`, included with the
 prefix (`#include "core/Camera.h"`). Viewer logic that can be unit-tested goes here; its tests are in
 `viewer/tests/` (`nacad_viewer_tests`).
 

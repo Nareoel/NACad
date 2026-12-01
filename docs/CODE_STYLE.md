@@ -42,7 +42,8 @@ Abbreviations *(manual)*: `Tr` means transform (`localTr_`, `projectionTr`). Spe
 ## C++ usage
 
 - Initialise members with default member initializers in braces: `double yaw_{-90.0};`.
-- Functions that can fail return `std::optional` (see `ShaderProgram::createShaderProgram`).
+- Functions that can fail return `std::optional` when the caller doesn't need the reason (see
+  `ShaderProgram::createShaderProgram`), and `std::expected` when it does.
 - Take parameters by `const&` when they aren't cheap to copy. Use `auto` when the type is obvious.
 - Prefer range-based `for` and `std::ranges` / `std::views`.
 

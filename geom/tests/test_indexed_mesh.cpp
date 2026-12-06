@@ -2,6 +2,7 @@
 #include "TestMeshes.h"
 
 #include <doctest/doctest.h>
+#include <limits>
 
 TEST_CASE("hasValidIndices accepts the test meshes and the empty mesh") {
     CHECK(Geom::hasValidIndices(TestMeshes::unitTetrahedron()));
@@ -36,4 +37,16 @@ TEST_CASE("bounding box of an indexed mesh includes unreferenced vertices") {
 
 TEST_CASE("bounding box of an empty indexed mesh is empty") {
     CHECK(Geom::boundingBox(Geom::IndexedMesh{}).isEmpty());
+}
+
+TEST_CASE("hasFinitePositions rejects NaN and infinite coordinates, used or not") {
+    CHECK(Geom::hasFinitePositions(TestMeshes::unitCubeFan()));
+    CHECK(Geom::hasFinitePositions(Geom::IndexedMesh{}));
+    for (const double bad :
+         {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+          -std::numeric_limits<double>::infinity()}) {
+        auto mesh = TestMeshes::unitTetrahedron();
+        mesh.positions.emplace_back(0.0, bad, 0.0);
+        CHECK_FALSE(Geom::hasFinitePositions(mesh));
+    }
 }

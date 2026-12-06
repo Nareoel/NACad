@@ -54,4 +54,35 @@ inline Geom::IndexedMesh unitCubeSymmetric() {
              {2, 5, 1}}};
 }
 
+// a consistently wound flat strip: vertices 2i = (i, 0, 0) and 2i + 1 = (i, 1, 0)
+inline Geom::IndexedMesh triangleStrip(Geom::Index faceCount) {
+    Geom::IndexedMesh mesh;
+    for (Geom::Index vertex = 0; vertex < faceCount + 2; ++vertex) {
+        mesh.positions.emplace_back(vertex / 2, vertex % 2, 0.0);
+    }
+    for (Geom::Index face = 0; face < faceCount; ++face) {
+        mesh.triangles.push_back(face % 2 == 0 ? Geom::Triangle{face, face + 1, face + 2}
+                                               : Geom::Triangle{face + 1, face, face + 2});
+    }
+    return mesh;
+}
+
+// a 2 x 2 grid of unit quads in z = 0, wound to face -z; vertex 3 row + column
+inline Geom::IndexedMesh flatSheet() {
+    Geom::IndexedMesh mesh;
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            mesh.positions.emplace_back(column, row, 0.0);
+        }
+    }
+    for (Geom::Index row = 0; row < 2; ++row) {
+        for (Geom::Index column = 0; column < 2; ++column) {
+            const Geom::Index a = 3 * row + column;
+            mesh.triangles.push_back({a, a + 4, a + 1});
+            mesh.triangles.push_back({a, a + 3, a + 4});
+        }
+    }
+    return mesh;
+}
+
 }  // namespace TestMeshes

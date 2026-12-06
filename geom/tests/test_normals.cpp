@@ -35,6 +35,13 @@ Geom::IndexedMesh sScaled(Geom::IndexedMesh mesh, double scale) {
 
 }  // namespace
 
+TEST_CASE("crossProduct is twice the area along the face normal") {
+    const auto mesh = TestMeshes::unitTetrahedron();
+    CHECK(Geom::crossProduct(mesh, mesh.triangles[0]) == Geom::Vec3(0, 0, -1));
+    CHECK(Geom::crossProduct(mesh, mesh.triangles[3]) == Geom::Vec3(1, 1, 1));
+    CHECK(Geom::crossProduct(mesh, {0, 0, 1}) == Geom::Vec3::Zero());
+}
+
 TEST_CASE("face areas and normals of the unit tetrahedron") {
     const auto mesh = TestMeshes::unitTetrahedron();
     const auto areas = Geom::faceAreas(mesh);

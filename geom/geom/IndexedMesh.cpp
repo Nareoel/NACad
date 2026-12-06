@@ -11,6 +11,10 @@ bool hasValidIndices(const IndexedMesh& mesh) {
     });
 }
 
+bool hasFinitePositions(const IndexedMesh& mesh) {
+    return std::ranges::all_of(mesh.positions, [](const Vec3& position) { return position.allFinite(); });
+}
+
 BoundingBox boundingBox(const IndexedMesh& mesh) {
     return boundingBox(std::span<const Vec3>(mesh.positions));
 }

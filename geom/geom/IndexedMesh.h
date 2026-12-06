@@ -15,6 +15,9 @@ struct IndexedMesh {
 
 bool hasValidIndices(const IndexedMesh& mesh);
 
+// checks every position, including ones no triangle references
+bool hasFinitePositions(const IndexedMesh& mesh);
+
 // covers all positions, including ones no triangle references
 BoundingBox boundingBox(const IndexedMesh& mesh);
 

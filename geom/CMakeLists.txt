@@ -3,9 +3,18 @@
 # -----------------------------------------------------------
 add_library(nacad_geom STATIC
     geom/BoundingBox.cpp
+    geom/DisjointSets.cpp
+    geom/EdgeTable.cpp
     geom/IndexedMesh.cpp
     geom/Normals.cpp
+    geom/SeamCut.cpp
     geom/Version.cpp
+    geom/repair/CorruptFaces.cpp
+    geom/repair/FaceCleanup.cpp
+    geom/repair/Manifold.cpp
+    geom/repair/Orientation.cpp
+    geom/repair/Repair.cpp
+    geom/repair/Weld.cpp
 )
 add_library(nacad::geom ALIAS nacad_geom)
 
@@ -16,6 +25,11 @@ target_link_libraries(nacad_geom
     PUBLIC Eigen3::Eigen
     PRIVATE nacad_options nacad_dev_options
 )
+# no fused multiply-add contraction, so results are bit-identical natively and in wasm (MSVC doesn't contract
+# by default)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(nacad_geom PRIVATE -ffp-contract=off)
+endif()
 
 # -----------------------------------------------------------
 # Tests
@@ -24,10 +38,21 @@ if(NACAD_BUILD_TESTS)
     add_executable(nacad_geom_tests
         tests/test_main.cpp
         tests/test_bounding_box.cpp
+        tests/test_disjoint_sets.cpp
+        tests/test_edge_table.cpp
         tests/test_indexed_mesh.cpp
         tests/test_normals.cpp
+        tests/test_seam_cut.cpp
         tests/test_smoke.cpp
+        tests/repair/test_corrupt_faces.cpp
+        tests/repair/test_face_cleanup.cpp
+        tests/repair/test_manifold.cpp
+        tests/repair/test_orientation.cpp
+        tests/repair/test_repair.cpp
+        tests/repair/test_weld.cpp
     )
+    # shared test meshes: "TestMeshes.h", "repair/BrokenMeshes.h"
+    target_include_directories(nacad_geom_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(nacad_geom_tests PRIVATE
         nacad_geom
         doctest::doctest

@@ -13,7 +13,7 @@ add_library(nacad::viewer_core ALIAS nacad_viewer_core)
 
 # headers are included with the prefix, e.g. "core/Camera.h"
 target_include_directories(nacad_viewer_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_features(nacad_viewer_core PUBLIC cxx_std_20)
+target_compile_features(nacad_viewer_core PUBLIC cxx_std_23)
 target_link_libraries(nacad_viewer_core
     PUBLIC glm
     PRIVATE nacad_options nacad_dev_options

@@ -4,9 +4,9 @@ Two tools enforce these rules, and this document covers what they can't:
 
 - **`.clang-format`** handles layout: Google base, 4-space indent, 110 columns, `SortIncludes: false`.
   Format every file you touch.
-- **`.clang-tidy`** checks naming (`readability-identifier-naming`). CLion shows its warnings in the
-  editor. From the terminal, run `clang-tidy -p <build-dir> <files>`. The build dir needs a
-  `compile_commands.json`, so configure it with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
+- **`.clang-tidy`** checks naming (`readability-identifier-naming`). Editors with clangd show its
+  warnings while you type. From the terminal, run `clang-tidy -p <build-dir> <files>`. The build dir
+  needs a `compile_commands.json`, so configure it with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
 
 Rules marked *(manual)* can't be checked by clang-tidy, so they're checked in review.
 
@@ -42,7 +42,8 @@ Abbreviations *(manual)*: `Tr` means transform (`localTr_`, `projectionTr`). Spe
 ## C++ usage
 
 - Initialise members with default member initializers in braces: `double yaw_{-90.0};`.
-- Functions that can fail return `std::optional` (see `ShaderProgram::createShaderProgram`).
+- Functions that can fail return `std::optional` when the caller doesn't need the reason (see
+  `ShaderProgram::createShaderProgram`), and `std::expected` when it does.
 - Take parameters by `const&` when they aren't cheap to copy. Use `auto` when the type is obvious.
 - Prefer range-based `for` and `std::ranges` / `std::views`.
 

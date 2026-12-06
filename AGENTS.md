@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for AI agents working in **NACad**, a C++20 / OpenGL 3.3 core 3D model viewer (planned editor),
+Guide for AI agents working in **NACad**, a C++23 / OpenGL 3.3 core 3D model viewer (planned editor),
 built on the learnopengl.com approach. It also builds for the browser (Emscripten, WebGL2).
 
 ## Rules
@@ -17,7 +17,7 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
 ```
 
 - All dependencies come in through `FetchContent` and are downloaded and built inside each build dir
-  (`<build>/_deps/`). Build dirs share nothing, so CLion and the terminal (any generator, any CMake
+  (`<build>/_deps/`). Build dirs share nothing, so an IDE and the terminal (any generator, any CMake
   version) can't break each other. The first configure of every build dir needs network access and is
   slow (assimp). `CMakeLists.txt` sets `CMAKE_POLICY_VERSION_MINIMUM 3.5`, so CMake ≥ 4 accepts glad's
   old `cmake_minimum_required` without extra flags.
@@ -26,8 +26,8 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
 - **Assets are found next to the executable**, not via the CWD: at startup `App` takes the first of
   `<exe dir>/..` (the build root), `<exe dir>` and the CWD that contains `shaders/shader.vs`
   (`Viewer::findAssetRoot`), prints it as `Asset root: ...` and loads `shaders/`, `samples/` and
-  `imgui.ini` from there. So `./build/Debug/bin/NACad` works from any folder, and so does CLion's
-  default run configuration.
+  `imgui.ini` from there. So `./build/Debug/bin/NACad` works from any folder, and so does an IDE's
+  run configuration.
 - At startup the console prints `OpenGL renderer: ...` and `GLFW platform: ...`; the ImGui window shows
   the FPS. On Linux GLFW uses Wayland when available; `NACAD_GLFW_PLATFORM=x11 ./bin/NACad` forces X11
   (XWayland). On hybrid-GPU laptops the app starts on the integrated GPU; `switcherooctl launch
@@ -37,7 +37,8 @@ cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Re
   `samples/backpack/backpack.obj` (the learnopengl backpack) and
   `samples/spider/Only_Spider_with_Animations_Export.obj`. If they are missing, loading fails with
   console messages and nothing crashes.
-- `cmake-build-debug/` is a CLion build dir and has `compile_commands.json`.
+- clangd and clang-tidy need a `compile_commands.json`: configure the build dir with
+  `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
 - Code style: `.clang-format` (Google base, 4-space indent, 110 column limit, `SortIncludes: false`, so
   keep the include order as it is).
 
@@ -114,6 +115,8 @@ New test files go in `geom/tests/test_<module>.cpp` (geometry) or `viewer/tests/
 
 ## Dependencies (pinned in CMakeLists.txt)
 
+Compiler: a C++23 standard library is needed (GCC ≥ 12, Clang/libc++ ≥ 16, MSVC 2022 17.3+).
+
 Viewer only: glad v0.1.36, GLFW 3.4, assimp v5.3.1, stb (a pinned commit from before
 `stb_image_resize2.h` moved to `deprecated/`), Dear ImGui v1.92.0 (built as a local static lib with
 the glfw and opengl3 backends), nativefiledialog-extended v1.2.1 (linked but not used yet). The web
@@ -135,13 +138,67 @@ run under Node and report their exit code).
 
 ## `geom/`: the `nacad_geom` library
 
-A GL-free static library (pure C++20 + Eigen; no OpenGL, GLFW, ImGui or assimp), CMake alias
+A GL-free static library (pure C++23 + Eigen; no OpenGL, GLFW, ImGui or assimp), CMake alias
 `nacad::geom`. The viewer (`NACad`) links it. Each header sits next to its source in `geom/geom/`
 (`Version.h` + `Version.cpp`) and is included with the prefix, `#include "geom/Version.h"`, which keeps
-it apart from the viewer's own headers (e.g. `core/Camera.h`). Tests are in `geom/tests/`
-(`test_main.cpp` only holds the doctest main). Namespace `Geom`. Currently only `Version.h`
-(`Geom::version()` returns `"0.1.0"`). The geometry `Geom::Mesh` (half-edge) and friends will live here.
+it apart from the viewer's own headers (e.g. `core/Camera.h`). General mesh types and tools live in
+`geom/geom/` (namespace `Geom`); the repair pipeline lives in `geom/geom/repair/` (namespace
+`Geom::Repair`, included as `"geom/repair/Weld.h"`). `nacad_geom` is compiled with `-ffp-contract=off`
+(GCC/Clang/Emscripten; MSVC doesn't contract by default), so no fused multiply-add changes results
+between native and wasm builds. Tests are in `geom/tests/` and `geom/tests/repair/` (the test target has
+`geom/tests/` on its include path; `test_main.cpp` only holds the doctest main; `TestMeshes.h` builds the
+shared valid meshes: unit and regular tetrahedron, unit cube with a fan and a symmetric triangulation,
+triangle strip, flat sheet; `repair/BrokenMeshes.h` builds the defective ones for the repair tests:
+unwelded pairs, weld-boundary points, duplicates, fin, bowtie, Möbius strips, interleaved cones,
+inside-out octahedron, NaN vertex, bad index, ..., and `BrokenMeshes::all()` lists them for invariant
+checks). The half-edge `Geom::Mesh` (day 6) will be built from a repaired `IndexedMesh`.
 
+| File | Role |
+|---|---|
+| `Version.h/.cpp` | `Geom::version()` returns `"0.1.0"`. |
+| `Types.h` | `Scalar` (= `double`, used everywhere in geom), `Vec3` (`Eigen::Matrix<Scalar, 3, 1>`), `Index` (`uint32_t`), `Triangle` (`std::array<Index, 3>`), `cInvalidIndex` (marks a removed vertex in an index map). |
+| `BoundingBox.h/.cpp` | `BoundingBox` around `Eigen::AlignedBox`: `extend(point / box)`, `isEmpty`, `min`, `max`, `center`, `sizes`, `diagonalLength`; an empty box (the default) returns zero for all of them, never ±DBL_MAX. Free `boundingBox(span<const Vec3>)`. |
+| `IndexedMesh.h/.cpp` | `IndexedMesh {positions, triangles}`: the triangle soup readers produce (may be unwelded or broken). `hasValidIndices(mesh)` (every index < `positions.size()`), `hasFinitePositions(mesh)`, `boundingBox(mesh)` (over all positions, unreferenced ones too). |
+| `Normals.h/.cpp` | `crossProduct(mesh, triangle)` (twice the area along the normal; expects valid indices), `faceAreas`, `faceNormals` (unit, zero for a degenerate face) and `vertexNormals(mesh, NormalWeighting::{Area (default), Angle})` (zero for isolated vertices). All but `crossProduct` return `std::nullopt` on an out-of-range index. Tiny faces are handled with `stableNorm`/`stableNormalized`. |
+| `DisjointSets.h/.cpp` | Union-find whose set root is always the smallest element, so results don't depend on the order of `unite` calls. |
+| `EdgeTable.h/.cpp` | `EdgeTable` + `buildEdgeTable(mesh)`: edges (smaller index first) in first-occurrence order, faces per edge (ascending), edges per face. |
+| `SeamCut.h/.cpp` | `CutSeam {original, copy}` (the faces on one side of a cut edge use `original`, the other side `copy`, at the same positions; one end may be the same in both when only the other end was split) and `SeamCutter`, which keeps the faces per vertex up to date while it splits vertices: `fan(vertex, start, blocked)` (faces reachable around the vertex from the start faces across edges with exactly two faces, never into a blocked face; `blocked` sorted), `splitVertex` (gives that fan a new copy), `cutEdge` (both ends). Per-face stamps and the shorter of the two vertices' face lists keep it linear in the fan size. |
+
+### `geom/geom/repair/`: the repair pipeline (`Geom::Repair`)
+
+| File | Role |
+|---|---|
+| `Repair.h/.cpp` | `repair(IndexedMesh, Repair::Options)` → `std::expected<Repair::Result, Repair::Failure>` and the read-only `analyze(mesh, options)` → the same report. Runs the steps below in a fixed order (see *Repair pipeline*). `Result` = repaired `mesh`, `report`, `vertexMap` (input vertex → output, `cInvalidIndex` if removed), `faceMap` (output face → input face), `faceFlipped` (per output face, corners 1 and 2 swapped). `Report` = counts of every step, the weld epsilon used (0 when `weld` merged exactly), sorted `nonManifoldEdges` (the edges that had 3+ faces and were cut down to at most two, in the indices of the vertices that kept the originals) / `nonManifoldVertices` and the `cutSeams`, all in output indices. `Failure` carries an `Error` and the corrupt-face counts. |
+| `CorruptFaces.h/.cpp` | `dropCorruptFaces`: drops faces with an out-of-range index or a NaN/infinite corner, counted per reason (bad index wins). |
+| `Weld.h/.cpp` | `weld(mesh, epsilon)`: hash grid (cells a hair over epsilon, relative to the minimum of the box of the vertices faces use, 27 cells searched); each vertex joins the earliest kept vertex within epsilon (distance ≤ eps), kept vertices stay in input order at their exact positions. eps ≤ 0, or a used-vertex box wider than 2^62 cells, merges bit-identical positions only (−0.0 = +0.0); an unused vertex outside the int64 cell range merges with bit-identical ones only, so an outlier can't disable the grid; NaN/inf positions are never merged. `WeldResult::usedGrid` tells whether the grid was used (false for the exact fallbacks). |
+| `FaceCleanup.h/.cpp` | `removeDegenerateFaces` (repeated index dropped; exactly-zero-area faces kept and counted), `removeDuplicateFaces` (same three vertices: one winding → keep the first, both windings → drop all), `removeUnreferencedVertices` (renumbers in first-use order). |
+| `Manifold.h/.cpp` | `cutNonManifoldEdges`: the faces of an edge (a, b) with 3+ faces are grouped into sheets (faces joined around a or b across edges with exactly two faces). A sheet holding 3+ faces of the edge is regrouped by its fans around a alone; a fan never crosses the edge, so it holds at most two of them (its ends). A group with a single face on the edge pairs with the next such group running the opposite way. The unit with the lowest face keeps the edge; one other unit per pass gets a copy of a (whole fans, so nothing is torn) and a copy of b when its fans around b hold no other face of the edge, then the groups are recomputed (a cut can join fans elsewhere), until the edge has at most two faces; each pass scans the edge's faces and the fans around a and b, so the worst case is quadratic in the number of faces on one edge. Afterwards **every edge has at most two faces** (asserted) and no edge with exactly two faces has been torn. Seams are read off the result: every output edge that comes from the same input edge as an earlier one is one `CutSeam` (also when a cut of one edge moved faces off another 3+-face edge); a seam may keep one end. `countNonManifoldEdges` counts edges with 3+ faces. `findNonManifoldVertices`: more than one fan across edges with exactly two faces (bowties). |
+| `Orientation.h/.cpp` | `orient(mesh, OrientationPolicy, insideOutVolumeRatio)` (expects at most two faces per edge, asserted): BFS per piece from its first face across two-face edges; edges where the walk contradicts itself (Möbius) are cut per vertex: around each of their vertices the faces split into fans (cut edges and edges without exactly two faces are borders), the bordering fan with the lowest face keeps the vertex and every other bordering fan gets one copy. Edges with exactly two faces that don't contradict always join their fans, so only the contradicting edges open (two boundary edges per recorded seam), with the fewest new vertices. `Outward` then flips a piece whose signed volume from its box centre is below −ratio × its box volume. This applies to open pieces too, by design: a curved patch wound towards its concave side is flipped. `AsInFile` never flips a whole piece. |
+
+### Repair pipeline
+
+`Geom::Repair::repair()` runs: `dropCorruptFaces` (fails with `Repair::Error::TooManyCorruptFaces` when
+more than `maxCorruptFaceRatio` of the faces are corrupt) → `weld` → `removeDegenerateFaces` →
+`removeDuplicateFaces` → `cutNonManifoldEdges` → `orient` → `findNonManifoldVertices` (report only; the
+half-edge mesh splits bowties on day 6) → `removeUnreferencedVertices`, then composes the per-step maps.
+It fails only on corrupt data, never because of the mesh's shape. The output has at most two faces per
+edge (asserted in debug builds; the tests check it with `countNonManifoldEdges`). The copies the two cutting steps make
+are not in `vertexMap`: an input vertex maps to the output vertex it kept, and the copies are listed in
+`report.cutSeams` only (non-manifold seams first, then orientation seams; every seam vertex is used by a
+face, which `repair()` asserts).
+
+| `Repair::Options` | Default | Effect |
+|---|---|---|
+| `weldEpsilon` | empty | Absolute weld distance; empty = `cRelativeWeldEpsilon` (1e-6) × the box diagonal of the vertices faces use (unused outliers don't inflate it). ≤ 0 (or NaN) means exact merging; that, and the fallback for a grid too fine for int64 cells, is reported as 0. |
+| `maxCorruptFaceRatio` | 0.01 | Corrupt faces allowed before failing, clamped to [0, 1] (NaN = 0): 0 rejects any, 1 never fails. Compared as an integer allowance, `floor(ratio × faces × (1 + 1e-12))`, so exactly 1% (or 29 of 100 at 0.29) passes. |
+| `orientation` | `Outward` | `Outward` (may flip open pieces too, see `Orientation.h`) or `AsInFile` (only make neighbours agree). |
+| `insideOutVolumeRatio` | 0.1 | `Outward` flips a piece when signed volume < −ratio × box volume. |
+
+Determinism: output order comes only from loops over the input; hash maps are used for lookups only and
+never iterated for output, ties are broken by index, and `-ffp-contract=off` keeps the floating point
+identical, so the result is byte-identical natively and under Node (a test spells out the arrays). The
+steps expect valid indices (`dropCorruptFaces` first); the cutting steps also expect no repeated index in
+a face.
 
 ## Source map (`viewer/`, ~1.5k LOC)
 
@@ -150,7 +207,7 @@ explicitly in `viewer/CMakeLists.txt`, so add every new `.cpp` there.
 
 ### `viewer/core/`: the `nacad_viewer_core` library
 
-A GL-free static library (C++20 + glm only), CMake alias `nacad::viewer_core`, included with the
+A GL-free static library (C++23 + glm only), CMake alias `nacad::viewer_core`, included with the
 prefix (`#include "core/Camera.h"`). Viewer logic that can be unit-tested goes here; its tests are in
 `viewer/tests/` (`nacad_viewer_tests`).
 

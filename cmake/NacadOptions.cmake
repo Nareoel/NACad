@@ -71,6 +71,8 @@ if(NACAD_COVERAGE)
                     --filter ${CMAKE_SOURCE_DIR}/geom/geom/
                     --filter ${CMAKE_SOURCE_DIR}/viewer/core/
                     --html-details ${CMAKE_BINARY_DIR}/coverage/index.html --print-summary
+                    # search this build dir only, so other build dirs' stale coverage data can't break it
+                    ${CMAKE_BINARY_DIR}
             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
             COMMENT "Running tests and generating coverage report in ${CMAKE_BINARY_DIR}/coverage"
             VERBATIM

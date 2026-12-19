@@ -7,6 +7,7 @@
 #include <array>
 #include <cassert>
 #include <limits>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -45,7 +46,7 @@ void sSplitIntoFans(IndexedMesh& mesh, const EdgeTable& table, const std::vector
             if (!sHasVertex(table.edges[edge], vertex)) {
                 continue;
             }
-            const auto& edgeFaces = table.edgeFaces[edge];
+            const auto edgeFaces = table.facesOf(edge);
             if (edgeCut[edge] != 0) {
                 bordersCut[i] = 1;
             } else if (edgeFaces.size() == 2) {
@@ -147,7 +148,8 @@ bool sIsInsideOut(const IndexedMesh& mesh, std::span<const Index> faces, Scalar 
 OrientResult orient(IndexedMesh mesh, OrientationPolicy policy, Scalar insideOutVolumeRatio) {
     const auto faceCount = mesh.triangles.size();
     const EdgeTable table = buildEdgeTable(mesh);
-    assert(std::ranges::none_of(table.edgeFaces, [](const auto& faces) { return faces.size() > 2; }));
+    assert(std::ranges::all_of(std::views::iota(Index{0}, static_cast<Index>(table.edges.size())),
+                               [&table](Index edge) { return table.facesOf(edge).size() <= 2; }));
     std::vector<std::uint8_t> visited(faceCount, 0);
     std::vector<std::uint8_t> flipped(faceCount, 0);
     std::vector<std::uint8_t> edgeCut(table.edges.size(), 0);
@@ -164,7 +166,7 @@ OrientResult orient(IndexedMesh mesh, OrientationPolicy policy, Scalar insideOut
             const Index face = piece[next];
             for (int corner = 0; corner < 3; ++corner) {
                 const Index edge = table.faceEdges[face][corner];
-                const auto& faces = table.edgeFaces[edge];
+                const auto faces = table.facesOf(edge);
                 if (faces.size() != 2 || edgeCut[edge] != 0) {
                     continue;
                 }

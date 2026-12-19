@@ -22,7 +22,9 @@ using EdgeList = std::vector<std::array<Geom::Index, 2>>;
 // how many edges have 1, 2, 3, ... faces; index 0 unused
 std::vector<std::size_t> sEdgeHistogram(const Geom::IndexedMesh& mesh) {
     std::vector<std::size_t> histogram(1, 0);
-    for (const auto& faces : Geom::buildEdgeTable(mesh).edgeFaces) {
+    const auto table = Geom::buildEdgeTable(mesh);
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        const auto faces = table.facesOf(edge);
         histogram.resize(std::max(histogram.size(), faces.size() + 1), 0);
         ++histogram[faces.size()];
     }
@@ -31,7 +33,9 @@ std::vector<std::size_t> sEdgeHistogram(const Geom::IndexedMesh& mesh) {
 
 std::size_t sMaxFacesPerEdge(const Geom::IndexedMesh& mesh) {
     std::size_t most = 0;
-    for (const auto& faces : Geom::buildEdgeTable(mesh).edgeFaces) {
+    const auto table = Geom::buildEdgeTable(mesh);
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        const auto faces = table.facesOf(edge);
         most = std::max(most, faces.size());
     }
     return most;
@@ -74,7 +78,8 @@ std::size_t sEdgesSplitOff(const Geom::IndexedMesh& mesh, const std::vector<Geom
 std::size_t sTornTwoFaceEdges(const Geom::IndexedMesh& before, const Geom::IndexedMesh& after) {
     const auto table = Geom::buildEdgeTable(before);
     std::size_t torn = 0;
-    for (const auto& faces : table.edgeFaces) {
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        const auto faces = table.facesOf(edge);
         if (faces.size() != 2) {
             continue;
         }
@@ -121,7 +126,8 @@ TEST_CASE("cutNonManifoldEdges spreads the copies through the whole sheet around
     // two closed tetrahedra: every edge has exactly two faces, and no vertex is shared any more
     const auto table = Geom::buildEdgeTable(result.mesh);
     CHECK(table.edges.size() == 12);
-    for (const auto& faces : table.edgeFaces) {
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        const auto faces = table.facesOf(edge);
         CHECK(faces.size() == 2);
     }
     CHECK(Geom::Repair::findNonManifoldVertices(result.mesh).empty());

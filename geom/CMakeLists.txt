@@ -3,9 +3,15 @@
 # -----------------------------------------------------------
 add_library(nacad_geom STATIC
     geom/BoundingBox.cpp
+    geom/CornerFans.cpp
     geom/DisjointSets.cpp
     geom/EdgeTable.cpp
     geom/IndexedMesh.cpp
+    geom/Mesh.cpp
+    geom/MeshBuild.cpp
+    geom/MeshIds.cpp
+    geom/MeshTopology.cpp
+    geom/MeshValidate.cpp
     geom/Normals.cpp
     geom/SeamCut.cpp
     geom/Version.cpp
@@ -38,9 +44,14 @@ if(NACAD_BUILD_TESTS)
     add_executable(nacad_geom_tests
         tests/test_main.cpp
         tests/test_bounding_box.cpp
+        tests/test_corner_fans.cpp
         tests/test_disjoint_sets.cpp
         tests/test_edge_table.cpp
         tests/test_indexed_mesh.cpp
+        tests/test_mesh_build.cpp
+        tests/test_mesh_ids.cpp
+        tests/test_mesh_topology.cpp
+        tests/test_mesh_validate.cpp
         tests/test_normals.cpp
         tests/test_seam_cut.cpp
         tests/test_smoke.cpp
@@ -51,7 +62,7 @@ if(NACAD_BUILD_TESTS)
         tests/repair/test_repair.cpp
         tests/repair/test_weld.cpp
     )
-    # shared test meshes: "TestMeshes.h", "repair/BrokenMeshes.h"
+    # shared test meshes: "TestMeshes.h", "repair/BrokenMeshes.h"; "MeshTestAccess.h" corrupts a Mesh
     target_include_directories(nacad_geom_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(nacad_geom_tests PRIVATE
         nacad_geom

@@ -151,7 +151,11 @@ shared valid meshes: unit and regular tetrahedron, unit cube with a fan and a sy
 triangle strip, flat sheet; `repair/BrokenMeshes.h` builds the defective ones for the repair tests:
 unwelded pairs, weld-boundary points, duplicates, fin, bowtie, Möbius strips, interleaved cones,
 inside-out octahedron, NaN vertex, bad index, ..., and `BrokenMeshes::all()` lists them for invariant
-checks). The half-edge `Geom::Mesh` (day 6) will be built from a repaired `IndexedMesh`.
+checks; `MeshTestAccess.h` is a friend of `Geom::Mesh` that overwrites single links, so the `validate()`
+tests can corrupt a mesh). The half-edge `Geom::Mesh` is built from a repaired `IndexedMesh`:
+`file -> reader -> IndexedMesh -> Repair::repair() -> buildMesh() -> Mesh`; `buildMesh()` rejects input
+that breaks `repair()`'s guarantees (bad or repeated indices, 3+ faces on an edge, two faces running an
+edge the same way) and splits the bowtie vertices `repair()` only reports.
 
 | File | Role |
 |---|---|
@@ -161,7 +165,13 @@ checks). The half-edge `Geom::Mesh` (day 6) will be built from a repaired `Index
 | `IndexedMesh.h/.cpp` | `IndexedMesh {positions, triangles}`: the triangle soup readers produce (may be unwelded or broken). `hasValidIndices(mesh)` (every index < `positions.size()`), `hasFinitePositions(mesh)`, `boundingBox(mesh)` (over all positions, unreferenced ones too). |
 | `Normals.h/.cpp` | `crossProduct(mesh, triangle)` (twice the area along the normal; expects valid indices), `faceAreas`, `faceNormals` (unit, zero for a degenerate face) and `vertexNormals(mesh, NormalWeighting::{Area (default), Angle})` (zero for isolated vertices). All but `crossProduct` return `std::nullopt` on an out-of-range index. Tiny faces are handled with `stableNorm`/`stableNormalized`. |
 | `DisjointSets.h/.cpp` | Union-find whose set root is always the smallest element, so results don't depend on the order of `unite` calls. |
-| `EdgeTable.h/.cpp` | `EdgeTable` + `buildEdgeTable(mesh)`: edges (smaller index first) in first-occurrence order, faces per edge (ascending), edges per face. |
+| `EdgeTable.h/.cpp` | `EdgeTable` + `buildEdgeTable(mesh)`: edges (smaller index first) in first-occurrence order, the faces per edge (ascending) in compressed rows (`edgeFaceOffsets` as `size_t`, `edgeFaceList`, read with `facesOf(edge)`), edges per face. |
+| `CornerFans.h/.cpp` | `cornerFans(mesh, table)`: a fan id per corner `3 f + k` (the fan's smallest corner); corners at one vertex share a fan when joined across edges with exactly two faces. Used by `findNonManifoldVertices` and `buildMesh`. |
+| `MeshIds.h/.cpp` | `Id<Tag>` (an `Index` that default-constructs to invalid = `cInvalidIndex`, compares, hashes) and `VertexId`, `HalfedgeId`, `EdgeId`, `FaceId`; `operator<<` prints `v3`, `h7`, `e2`, `f0` (`v-` when invalid), which doctest uses in failure messages. |
+| `Mesh.h/.cpp` | The half-edge `Mesh` of triangles: a value type with read-only topology (`to`, `from`, `next`, `prev`, `face`, `halfedge(v / f / e, side)`, `isBoundary`, `isIsolated`, `faceVertices`) and mutable positions. Half-edges come in pairs: `opposite(h) = h ^ 1`, `edge(h) = h >> 1`. Per half-edge one 16-byte `{to, next, prev, face}`; a boundary half-edge has no face and boundary half-edges are linked into loops; a boundary vertex's `halfedge(v)` is its outgoing boundary half-edge (so `isBoundary(v)` is O(1)); an isolated vertex has none. Only `buildMesh()` creates a non-empty mesh: it is the one friend function, computes the links in local arrays and moves them in through the private constructor (the public default constructor gives an empty, valid mesh); the test-only friend `MeshTestAccess` overwrites single links. Accessors assert valid ids in range. No property system or deletion yet (day 7). |
+| `MeshBuild.h/.cpp` | `buildMesh(IndexedMesh)` → `std::expected<MeshBuild {mesh, splitOrigin}, BuildError {kind, face, otherFace}>`. Rejects, in this order: `TooManyElements` (ids must fit `Index`, see `fitsMeshIds`), per face `InvalidIndex` then `RepeatedIndex`, then per edge (table order) `NonManifoldEdge` (3+ faces: third and first face) or `InconsistentOrientation` (two faces running the same way: second and first face). Mesh edge `e` is `buildEdgeTable` edge `e`; half-edge `2e` lies in the edge's first face, `2e + 1` in its second face or on the boundary. Every bowtie vertex is split by corner fans: the first fan in corner order keeps the vertex, every further one gets a copy appended (same position), `splitOrigin[k]` = original of copy `k`. Non-finite positions are accepted. `toIndexedMesh(mesh)` gives back the faces in id order (corner 0 = `from(halfedge(f))`), so it round-trips a mesh without bowties; `std::nullopt` when a face loop isn't a triangle. |
+| `MeshValidate.h/.cpp` | `validate(mesh)` → `std::expected<void, ValidationError {kind, element}>`, the first violation in this order: ids out of range (half-edge links, face half-edge, vertex half-edge), next/prev mismatch, loop not connected, mixed-face loop, self-loop edge, edge without faces, wrong face half-edge, not a triangle, wrong vertex half-edge, boundary vertex with an interior `halfedge(v)`, vertex with more than one fan (a rotation that misses outgoing half-edges, or more than one outgoing boundary half-edge, which crossed boundary links could otherwise hide). O(H + V + F), no hashing. `describe(error)` gives e.g. `"next/prev mismatch at h12"`. `buildMesh` asserts it in debug builds. |
+| `MeshTopology.h/.cpp` | `isolatedVertexCount`, `eulerCharacteristic` (the surface's χ = (V − isolated) − E + F), `boundaryLoopCount`, `componentCount` (pieces with faces; isolated vertices don't count). |
 | `SeamCut.h/.cpp` | `CutSeam {original, copy}` (the faces on one side of a cut edge use `original`, the other side `copy`, at the same positions; one end may be the same in both when only the other end was split) and `SeamCutter`, which keeps the faces per vertex up to date while it splits vertices: `fan(vertex, start, blocked)` (faces reachable around the vertex from the start faces across edges with exactly two faces, never into a blocked face; `blocked` sorted), `splitVertex` (gives that fan a new copy), `cutEdge` (both ends). Per-face stamps and the shorter of the two vertices' face lists keep it linear in the fan size. |
 
 ### `geom/geom/repair/`: the repair pipeline (`Geom::Repair`)
@@ -179,8 +189,8 @@ checks). The half-edge `Geom::Mesh` (day 6) will be built from a repaired `Index
 
 `Geom::Repair::repair()` runs: `dropCorruptFaces` (fails with `Repair::Error::TooManyCorruptFaces` when
 more than `maxCorruptFaceRatio` of the faces are corrupt) → `weld` → `removeDegenerateFaces` →
-`removeDuplicateFaces` → `cutNonManifoldEdges` → `orient` → `findNonManifoldVertices` (report only; the
-half-edge mesh splits bowties on day 6) → `removeUnreferencedVertices`, then composes the per-step maps.
+`removeDuplicateFaces` → `cutNonManifoldEdges` → `orient` → `findNonManifoldVertices` (report only;
+`buildMesh()` splits the bowties) → `removeUnreferencedVertices`, then composes the per-step maps.
 It fails only on corrupt data, never because of the mesh's shape. The output has at most two faces per
 edge (asserted in debug builds; the tests check it with `countNonManifoldEdges`). The copies the two cutting steps make
 are not in `vertexMap`: an input vertex maps to the output vertex it kept, and the copies are listed in

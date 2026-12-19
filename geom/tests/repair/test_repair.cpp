@@ -145,7 +145,7 @@ void sCheckNoUnrecordedTear(const Geom::IndexedMesh& input, const Geom::Repair::
     }
     const auto table = Geom::buildEdgeTable(deduplicated);
     for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-        const auto& faces = table.edgeFaces[edge];
+        const auto faces = table.facesOf(static_cast<Geom::Index>(edge));
         if (faces.size() != 2) {
             continue;
         }
@@ -164,7 +164,8 @@ void sCheckNoUnrecordedTear(const Geom::IndexedMesh& input, const Geom::Repair::
 void sCheckInvariants(const Geom::IndexedMesh& input, const Geom::Repair::Result& result) {
     const auto& mesh = result.mesh;
     const auto table = Geom::buildEdgeTable(mesh);
-    for (const auto& faces : table.edgeFaces) {
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        const auto faces = table.facesOf(edge);
         CHECK(faces.size() <= 2);
     }
     CHECK(Geom::Repair::countNonManifoldEdges(mesh) == 0);

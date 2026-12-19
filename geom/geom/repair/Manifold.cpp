@@ -1,7 +1,7 @@
 #include "geom/repair/Manifold.h"
-#include "geom/CornerFans.h"
-#include "geom/DisjointSets.h"
-#include "geom/EdgeTable.h"
+#include "geom/indexed/CornerFans.h"
+#include "geom/core/DisjointSets.h"
+#include "geom/indexed/EdgeTable.h"
 
 #include <algorithm>
 #include <cassert>

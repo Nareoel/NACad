@@ -1,7 +1,7 @@
 #include "geom/repair/Orientation.h"
-#include "geom/BoundingBox.h"
-#include "geom/DisjointSets.h"
-#include "geom/EdgeTable.h"
+#include "geom/core/BoundingBox.h"
+#include "geom/core/DisjointSets.h"
+#include "geom/indexed/EdgeTable.h"
 
 #include <algorithm>
 #include <array>

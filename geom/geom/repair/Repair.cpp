@@ -1,5 +1,5 @@
 #include "geom/repair/Repair.h"
-#include "geom/BoundingBox.h"
+#include "geom/core/BoundingBox.h"
 #include "geom/repair/CorruptFaces.h"
 #include "geom/repair/FaceCleanup.h"
 #include "geom/repair/Manifold.h"

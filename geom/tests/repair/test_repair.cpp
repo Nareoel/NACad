@@ -1,6 +1,6 @@
 #include "geom/repair/Repair.h"
-#include "geom/DisjointSets.h"
-#include "geom/EdgeTable.h"
+#include "geom/core/DisjointSets.h"
+#include "geom/indexed/EdgeTable.h"
 #include "geom/repair/Manifold.h"
 #include "repair/BrokenMeshes.h"
 #include "TestMeshes.h"

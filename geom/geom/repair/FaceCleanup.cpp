@@ -1,5 +1,5 @@
 #include "geom/repair/FaceCleanup.h"
-#include "geom/Normals.h"
+#include "geom/indexed/Normals.h"
 
 #include <algorithm>
 #include <cstdint>

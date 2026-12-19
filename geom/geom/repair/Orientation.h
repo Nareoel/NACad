@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "geom/IndexedMesh.h"
-#include "geom/SeamCut.h"
-#include "geom/Types.h"
+#include "geom/indexed/IndexedMesh.h"
+#include "geom/indexed/SeamCut.h"
+#include "geom/core/Types.h"
 
 namespace Geom::Repair {
 

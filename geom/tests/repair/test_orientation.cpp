@@ -1,5 +1,5 @@
 #include "geom/repair/Orientation.h"
-#include "geom/EdgeTable.h"
+#include "geom/indexed/EdgeTable.h"
 #include "geom/repair/CorruptFaces.h"
 #include "geom/repair/FaceCleanup.h"
 #include "geom/repair/Manifold.h"

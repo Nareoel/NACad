@@ -1,7 +1,8 @@
-#include "geom/IndexedMesh.h"
+#include "geom/indexed/IndexedMesh.h"
 #include "TestMeshes.h"
 
 #include <doctest/doctest.h>
+#include <cstddef>
 #include <limits>
 
 TEST_CASE("hasValidIndices accepts the test meshes and the empty mesh") {
@@ -49,4 +50,18 @@ TEST_CASE("hasFinitePositions rejects NaN and infinite coordinates, used or not"
         mesh.positions.emplace_back(0.0, bad, 0.0);
         CHECK_FALSE(Geom::hasFinitePositions(mesh));
     }
+}
+
+TEST_CASE("fitsMeshIds keeps every half-edge and vertex id below cInvalidIndex at its boundary values") {
+    constexpr std::size_t cLimit = Geom::cInvalidIndex;
+    CHECK(Geom::fitsMeshIds(0, 0));
+    CHECK(Geom::fitsMeshIds(cLimit - 1, 0));
+    CHECK(!Geom::fitsMeshIds(cLimit, 0));
+    // 6 x 715827882 = 4294967292 half-edges at most
+    CHECK(Geom::fitsMeshIds(0, 715827882));
+    CHECK(!Geom::fitsMeshIds(0, 715827883));
+    CHECK(!Geom::fitsMeshIds(0, std::numeric_limits<std::size_t>::max()));
+    // every corner may become a vertex copy
+    CHECK(Geom::fitsMeshIds(cLimit - 301, 100));
+    CHECK(!Geom::fitsMeshIds(cLimit - 300, 100));
 }

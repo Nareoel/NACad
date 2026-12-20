@@ -1,6 +1,7 @@
 #include "geom/repair/Manifold.h"
-#include "geom/DisjointSets.h"
-#include "geom/EdgeTable.h"
+#include "geom/indexed/CornerFans.h"
+#include "geom/core/DisjointSets.h"
+#include "geom/indexed/EdgeTable.h"
 
 #include <algorithm>
 #include <cassert>
@@ -139,20 +140,14 @@ std::vector<CutSeam> sSeams(const IndexedMesh& mesh, const std::vector<Index>& o
     return seams;
 }
 
-std::size_t sCorner(const IndexedMesh& mesh, Index face, Index vertex) {
-    const Triangle& triangle = mesh.triangles[face];
-    const auto corner = static_cast<std::size_t>(std::ranges::find(triangle, vertex) - triangle.begin());
-    return std::size_t{3} * face + corner;
-}
-
 }  // namespace
 
 NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh) {
     NonManifoldCutResult result;
     {
         const EdgeTable table = buildEdgeTable(mesh);
-        for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-            if (table.edgeFaces[edge].size() > 2) {
+        for (Index edge = 0; edge < table.edgeCount(); ++edge) {
+            if (table.facesOf(edge).size() > 2) {
                 result.nonManifoldEdges.push_back(table.edges[edge]);
             }
         }
@@ -198,29 +193,21 @@ NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh) {
 
 std::size_t countNonManifoldEdges(const IndexedMesh& mesh) {
     const EdgeTable table = buildEdgeTable(mesh);
-    return static_cast<std::size_t>(
-        std::ranges::count_if(table.edgeFaces, [](const auto& faces) { return faces.size() > 2; }));
+    std::size_t count = 0;
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
+        count += table.facesOf(edge).size() > 2 ? 1 : 0;
+    }
+    return count;
 }
 
 std::vector<Index> findNonManifoldVertices(const IndexedMesh& mesh) {
-    const EdgeTable table = buildEdgeTable(mesh);
-    DisjointSets corners(std::size_t{3} * mesh.triangles.size());
-    for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-        const auto& faces = table.edgeFaces[edge];
-        if (faces.size() != 2 || faces[0] == faces[1]) {
-            continue;
-        }
-        for (const Index vertex : table.edges[edge]) {
-            corners.unite(sCorner(mesh, faces[0], vertex), sCorner(mesh, faces[1], vertex));
-        }
-    }
-
+    const auto fans = cornerFans(mesh, buildEdgeTable(mesh));
     constexpr auto cNoFan = std::numeric_limits<std::size_t>::max();
     std::vector<std::size_t> firstFan(mesh.positions.size(), cNoFan);
     std::vector<std::uint8_t> nonManifold(mesh.positions.size(), 0);
-    for (std::size_t corner = 0; corner < std::size_t{3} * mesh.triangles.size(); ++corner) {
+    for (std::size_t corner = 0; corner < fans.size(); ++corner) {
         const Index vertex = mesh.triangles[corner / 3][corner % 3];
-        const auto fan = corners.find(corner);
+        const std::size_t fan = fans[corner];
         if (firstFan[vertex] == cNoFan) {
             firstFan[vertex] = fan;
         } else if (firstFan[vertex] != fan) {

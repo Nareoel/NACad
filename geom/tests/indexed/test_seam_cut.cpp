@@ -1,4 +1,4 @@
-#include "geom/SeamCut.h"
+#include "geom/indexed/SeamCut.h"
 #include "TestMeshes.h"
 
 #include <doctest/doctest.h>

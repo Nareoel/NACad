@@ -1,4 +1,4 @@
-#include "geom/BoundingBox.h"
+#include "geom/core/BoundingBox.h"
 
 namespace Geom {
 

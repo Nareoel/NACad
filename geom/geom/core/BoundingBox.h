@@ -4,7 +4,7 @@
 
 #include <Eigen/Geometry>
 
-#include "geom/Types.h"
+#include "geom/core/Types.h"
 
 namespace Geom {
 

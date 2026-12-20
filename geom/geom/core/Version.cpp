@@ -1,4 +1,4 @@
-#include "geom/Version.h"
+#include "geom/core/Version.h"
 
 namespace Geom {
 

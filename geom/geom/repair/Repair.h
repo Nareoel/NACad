@@ -7,14 +7,17 @@
 #include <optional>
 #include <vector>
 
-#include "geom/IndexedMesh.h"
-#include "geom/SeamCut.h"
-#include "geom/Types.h"
+#include "geom/indexed/IndexedMesh.h"
+#include "geom/indexed/SeamCut.h"
+#include "geom/core/Types.h"
 #include "geom/repair/Orientation.h"
 
 namespace Geom::Repair {
 
-enum class Error { TooManyCorruptFaces };
+enum class Error {
+    TooManyElements,  // too many vertices or faces for the ids of the half-edge Mesh (fitsMeshIds())
+    TooManyCorruptFaces,
+};
 
 // the weld epsilon used when Options::weldEpsilon is empty, relative to the bounding-box diagonal of
 // the vertices that faces use
@@ -65,6 +68,7 @@ struct Result {
     std::vector<std::uint8_t> faceFlipped;  // per output face: 1 if its corners 1 and 2 were swapped
 };
 
+// the corrupt-face counts are 0 for TooManyElements, which is checked before any face is looked at
 struct Failure {
     Error error{Error::TooManyCorruptFaces};
     std::size_t facesWithBadIndex{0};
@@ -72,9 +76,12 @@ struct Failure {
     std::size_t totalFaces{0};
 };
 
-// dropCorruptFaces (fails when more than maxCorruptFaceRatio of the faces are corrupt) -> weld ->
-// removeDegenerateFaces -> removeDuplicateFaces -> cutNonManifoldEdges -> orient -> findNonManifoldVertices
-// -> removeUnreferencedVertices. Pass the mesh with std::move when the input isn't needed afterwards.
+// fails with TooManyElements when the input breaks fitsMeshIds() (checked first); then dropCorruptFaces
+// (fails when more than maxCorruptFaceRatio of the faces are corrupt) -> weld -> removeDegenerateFaces ->
+// removeDuplicateFaces -> cutNonManifoldEdges -> orient -> findNonManifoldVertices ->
+// removeUnreferencedVertices. Pass the mesh with std::move when the input isn't needed afterwards. The size
+// limit is checked on the input only: in theory the seam copies could push buildMesh() of the output over it
+// (about 4G elements).
 std::expected<Result, Failure> repair(IndexedMesh mesh, const Options& options = {});
 
 // the report repair() would give, without changing the mesh

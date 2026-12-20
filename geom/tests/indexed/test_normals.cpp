@@ -1,4 +1,4 @@
-#include "geom/Normals.h"
+#include "geom/indexed/Normals.h"
 #include "TestMeshes.h"
 
 #include <doctest/doctest.h>

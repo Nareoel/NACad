@@ -1,4 +1,4 @@
-#include "geom/DisjointSets.h"
+#include "geom/core/DisjointSets.h"
 
 #include <algorithm>
 #include <numeric>

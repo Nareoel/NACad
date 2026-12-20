@@ -8,8 +8,8 @@
 #include <utility>
 #include <vector>
 
-#include "geom/IndexedMesh.h"
-#include "geom/Types.h"
+#include "geom/indexed/IndexedMesh.h"
+#include "geom/core/Types.h"
 #include "TestMeshes.h"
 
 // meshes with the defects repair() handles; positions are dyadic where a test compares distances exactly

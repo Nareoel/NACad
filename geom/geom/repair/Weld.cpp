@@ -1,5 +1,5 @@
 #include "geom/repair/Weld.h"
-#include "geom/BoundingBox.h"
+#include "geom/core/BoundingBox.h"
 
 #include <array>
 #include <bit>

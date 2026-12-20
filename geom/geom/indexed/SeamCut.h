@@ -6,8 +6,8 @@
 #include <span>
 #include <vector>
 
-#include "geom/IndexedMesh.h"
-#include "geom/Types.h"
+#include "geom/indexed/IndexedMesh.h"
+#include "geom/core/Types.h"
 
 namespace Geom {
 

@@ -1,5 +1,5 @@
 #include "geom/repair/Orientation.h"
-#include "geom/EdgeTable.h"
+#include "geom/indexed/EdgeTable.h"
 #include "geom/repair/CorruptFaces.h"
 #include "geom/repair/FaceCleanup.h"
 #include "geom/repair/Manifold.h"
@@ -42,8 +42,11 @@ bool sIsConsistentlyOriented(const Geom::IndexedMesh& mesh) {
 
 std::size_t sBoundaryEdges(const Geom::IndexedMesh& mesh) {
     const auto table = Geom::buildEdgeTable(mesh);
-    return static_cast<std::size_t>(
-        std::ranges::count_if(table.edgeFaces, [](const auto& faces) { return faces.size() == 1; }));
+    std::size_t count = 0;
+    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+        count += table.facesOf(edge).size() == 1 ? 1 : 0;
+    }
+    return count;
 }
 
 // the steps repair() runs before orient(), so that orient() gets the input it expects

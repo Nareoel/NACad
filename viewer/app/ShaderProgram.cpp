@@ -9,6 +9,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -81,11 +82,12 @@ namespace Viewer {
 std::optional<ShaderProgram> ShaderProgram::createShaderProgram(const std::filesystem::path& vShaderPath,
                                                                 const std::filesystem::path& sShaderPath) {
     namespace fs = std::filesystem;
-    if (!fs::exists(vShaderPath) || fs::is_directory(vShaderPath)) {
+    std::error_code ec;
+    if (!fs::is_regular_file(vShaderPath, ec)) {
         std::cout << "Can't find shader file: " << vShaderPath << std::endl;
         return {};
     }
-    if (!fs::exists(sShaderPath) || fs::is_directory(sShaderPath)) {
+    if (!fs::is_regular_file(sShaderPath, ec)) {
         std::cout << "Can't find shader file: " << sShaderPath << std::endl;
         return {};
     }

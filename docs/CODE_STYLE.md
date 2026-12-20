@@ -44,6 +44,10 @@ Abbreviations *(manual)*: `Tr` means transform (`localTr_`, `projectionTr`). Spe
 - Initialise members with default member initializers in braces: `double yaw_{-90.0};`.
 - Functions that can fail return `std::optional` when the caller doesn't need the reason (see
   `ShaderProgram::createShaderProgram`), and `std::expected` when it does.
+- No exceptions: errors go through `std::optional` / `std::expected`. Code doesn't throw or catch, and an
+  allocation failure (`std::bad_alloc`) is not handled. Use the `std::error_code` overloads of
+  `std::filesystem`. Tests are the exception: doctest's `REQUIRE` throws, which is why the web build keeps
+  `-fexceptions`.
 - Take parameters by `const&` when they aren't cheap to copy. Use `auto` when the type is obvious.
 - Prefer range-based `for` and `std::ranges` / `std::views`.
 

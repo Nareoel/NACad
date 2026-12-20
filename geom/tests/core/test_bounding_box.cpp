@@ -1,5 +1,5 @@
-#include "geom/BoundingBox.h"
-#include "geom/IndexedMesh.h"
+#include "geom/core/BoundingBox.h"
+#include "geom/indexed/IndexedMesh.h"
 #include "TestMeshes.h"
 
 #include <doctest/doctest.h>

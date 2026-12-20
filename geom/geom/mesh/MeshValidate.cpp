@@ -17,25 +17,47 @@ std::unexpected<ValidationError> sError(Kind kind, Index element) {
 bool sInRange(Index id, std::size_t count) { return id < count; }
 
 std::expected<void, ValidationError> sCheckRanges(const Mesh& mesh) {
-    const auto halfedges = mesh.halfedgeCount();
-    for (Index h = 0; h < halfedges; ++h) {
-        const HalfedgeId id(h);
+    const auto halfedges = mesh.halfedgeSlotCount();
+    for (const HalfedgeId id : mesh.halfedges()) {
         const FaceId face = mesh.face(id);
-        if (!sInRange(mesh.to(id).index(), mesh.vertexCount()) ||
+        if (!sInRange(mesh.to(id).index(), mesh.vertexSlotCount()) ||
             !sInRange(mesh.next(id).index(), halfedges) || !sInRange(mesh.prev(id).index(), halfedges) ||
-            (face.isValid() && !sInRange(face.index(), mesh.faceCount()))) {
-            return sError(Kind::HalfedgeLinkOutOfRange, h);
+            (face.isValid() && !sInRange(face.index(), mesh.faceSlotCount()))) {
+            return sError(Kind::HalfedgeLinkOutOfRange, id.index());
         }
     }
-    for (Index f = 0; f < mesh.faceCount(); ++f) {
-        if (!sInRange(mesh.halfedge(FaceId(f)).index(), halfedges)) {
-            return sError(Kind::FaceHalfedgeOutOfRange, f);
+    for (const FaceId f : mesh.faces()) {
+        if (!sInRange(mesh.halfedge(f).index(), halfedges)) {
+            return sError(Kind::FaceHalfedgeOutOfRange, f.index());
         }
     }
-    for (Index v = 0; v < mesh.vertexCount(); ++v) {
-        const HalfedgeId h = mesh.halfedge(VertexId(v));
+    for (const VertexId v : mesh.vertices()) {
+        const HalfedgeId h = mesh.halfedge(v);
         if (h.isValid() && !sInRange(h.index(), halfedges)) {
-            return sError(Kind::VertexHalfedgeOutOfRange, v);
+            return sError(Kind::VertexHalfedgeOutOfRange, v.index());
+        }
+    }
+    return {};
+}
+
+// after this, every link of a live element leads to a live element, so the later passes walk live ones only
+std::expected<void, ValidationError> sCheckDeleted(const Mesh& mesh) {
+    for (const HalfedgeId id : mesh.halfedges()) {
+        const FaceId face = mesh.face(id);
+        if (mesh.isDeleted(mesh.to(id)) || mesh.isDeleted(mesh.next(id)) || mesh.isDeleted(mesh.prev(id)) ||
+            (face.isValid() && mesh.isDeleted(face))) {
+            return sError(Kind::HalfedgeLinkDeleted, id.index());
+        }
+    }
+    for (const FaceId f : mesh.faces()) {
+        if (mesh.isDeleted(mesh.halfedge(f))) {
+            return sError(Kind::FaceHalfedgeDeleted, f.index());
+        }
+    }
+    for (const VertexId v : mesh.vertices()) {
+        const HalfedgeId h = mesh.halfedge(v);
+        if (h.isValid() && mesh.isDeleted(h)) {
+            return sError(Kind::VertexHalfedgeDeleted, v.index());
         }
     }
     return {};
@@ -44,51 +66,46 @@ std::expected<void, ValidationError> sCheckRanges(const Mesh& mesh) {
 std::expected<void, ValidationError> sCheckHalfedges(const Mesh& mesh) {
     // one pass per check (the last pass checks both edge kinds), so later checks can rely on the earlier ones
     // everywhere
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         if (mesh.prev(mesh.next(id)) != id || mesh.next(mesh.prev(id)) != id) {
-            return sError(Kind::NextPrevMismatch, h);
+            return sError(Kind::NextPrevMismatch, id.index());
         }
     }
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         if (mesh.to(id) != mesh.from(mesh.next(id))) {
-            return sError(Kind::LoopNotConnected, h);
+            return sError(Kind::LoopNotConnected, id.index());
         }
     }
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         if (mesh.face(mesh.next(id)) != mesh.face(id)) {
-            return sError(Kind::MixedLoop, h);
+            return sError(Kind::MixedLoop, id.index());
         }
     }
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         if (mesh.to(id) == mesh.from(id)) {
-            return sError(Kind::SelfLoopEdge, h);
+            return sError(Kind::SelfLoopEdge, id.index());
         }
         if (mesh.isBoundary(id) && mesh.isBoundary(Mesh::opposite(id))) {
-            return sError(Kind::IsolatedEdge, h);
+            return sError(Kind::IsolatedEdge, id.index());
         }
     }
     return {};
 }
 
 std::expected<void, ValidationError> sCheckFaces(const Mesh& mesh) {
-    for (Index f = 0; f < mesh.faceCount(); ++f) {
-        const HalfedgeId h = mesh.halfedge(FaceId(f));
-        if (mesh.face(h) != FaceId(f)) {
-            return sError(Kind::WrongFaceHalfedge, f);
+    for (const FaceId f : mesh.faces()) {
+        const HalfedgeId h = mesh.halfedge(f);
+        if (mesh.face(h) != f) {
+            return sError(Kind::WrongFaceHalfedge, f.index());
         }
         const HalfedgeId second = mesh.next(h);
         const HalfedgeId third = mesh.next(second);
         if (second == h || third == h || mesh.next(third) != h) {
-            return sError(Kind::NotATriangle, f);
+            return sError(Kind::NotATriangle, f.index());
         }
     }
     // a half-edge of f outside the loop of halfedge(f) means f has a second loop
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         const FaceId face = mesh.face(id);
         if (!face.isValid()) {
             continue;
@@ -102,27 +119,27 @@ std::expected<void, ValidationError> sCheckFaces(const Mesh& mesh) {
 }
 
 std::expected<void, ValidationError> sCheckVertices(const Mesh& mesh) {
-    std::vector<Index> outDegree(mesh.vertexCount(), 0);
-    std::vector<Index> boundaryOutDegree(mesh.vertexCount(), 0);
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const Index from = mesh.from(HalfedgeId(h)).index();
+    std::vector<Index> outDegree(mesh.vertexSlotCount(), 0);
+    std::vector<Index> boundaryOutDegree(mesh.vertexSlotCount(), 0);
+    for (const HalfedgeId id : mesh.halfedges()) {
+        const Index from = mesh.from(id).index();
         ++outDegree[from];
-        boundaryOutDegree[from] += mesh.isBoundary(HalfedgeId(h)) ? 1 : 0;
+        boundaryOutDegree[from] += mesh.isBoundary(id) ? 1 : 0;
     }
-    for (Index v = 0; v < mesh.vertexCount(); ++v) {
-        const HalfedgeId h = mesh.halfedge(VertexId(v));
-        if (h.isValid() ? mesh.from(h) != VertexId(v) : outDegree[v] != 0) {
-            return sError(Kind::WrongVertexHalfedge, v);
+    for (const VertexId id : mesh.vertices()) {
+        const HalfedgeId h = mesh.halfedge(id);
+        if (h.isValid() ? mesh.from(h) != id : outDegree[id.index()] != 0) {
+            return sError(Kind::WrongVertexHalfedge, id.index());
         }
     }
-    for (Index h = 0; h < mesh.halfedgeCount(); ++h) {
-        const HalfedgeId id(h);
+    for (const HalfedgeId id : mesh.halfedges()) {
         if (mesh.isBoundary(id) && !mesh.isBoundary(mesh.halfedge(mesh.from(id)))) {
             return sError(Kind::VertexHalfedgeNotBoundary, mesh.from(id).index());
         }
     }
-    for (Index v = 0; v < mesh.vertexCount(); ++v) {
-        const HalfedgeId start = mesh.halfedge(VertexId(v));
+    for (const VertexId id : mesh.vertices()) {
+        const Index v = id.index();
+        const HalfedgeId start = mesh.halfedge(id);
         if (!start.isValid()) {
             continue;
         }
@@ -160,6 +177,12 @@ KindText sText(Kind kind) {
             return {"face half-edge out of range", 'f'};
         case Kind::VertexHalfedgeOutOfRange:
             return {"vertex half-edge out of range", 'v'};
+        case Kind::HalfedgeLinkDeleted:
+            return {"half-edge link to a deleted element", 'h'};
+        case Kind::FaceHalfedgeDeleted:
+            return {"face half-edge deleted", 'f'};
+        case Kind::VertexHalfedgeDeleted:
+            return {"vertex half-edge deleted", 'v'};
         case Kind::NextPrevMismatch:
             return {"next/prev mismatch", 'h'};
         case Kind::LoopNotConnected:
@@ -188,6 +211,9 @@ KindText sText(Kind kind) {
 
 std::expected<void, ValidationError> validate(const Mesh& mesh) {
     if (auto result = sCheckRanges(mesh); !result) {
+        return result;
+    }
+    if (auto result = sCheckDeleted(mesh); !result) {
         return result;
     }
     if (auto result = sCheckHalfedges(mesh); !result) {

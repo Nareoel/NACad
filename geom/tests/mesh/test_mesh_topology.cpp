@@ -1,5 +1,6 @@
 #include "geom/mesh/MeshTopology.h"
 #include "geom/mesh/MeshBuild.h"
+#include "mesh/MeshTestUtil.h"
 #include "repair/BrokenMeshes.h"
 #include "TestMeshes.h"
 
@@ -13,11 +14,7 @@
 
 namespace {
 
-Geom::Mesh sMesh(const Geom::IndexedMesh& input) {
-    auto result = Geom::buildMesh(input);
-    REQUIRE(result.has_value());
-    return std::move(result->mesh);
-}
+using MeshTestUtil::meshOf;
 
 // an open cylinder: a ring of four quads between the squares 0..3 (z = 0) and 4..7 (z = 1)
 Geom::IndexedMesh sTube() {
@@ -45,7 +42,7 @@ struct Topology {
 };
 
 Topology sTopology(const Geom::IndexedMesh& input) {
-    const auto mesh = sMesh(input);
+    const auto mesh = meshOf(input);
     return {Geom::eulerCharacteristic(mesh), Geom::componentCount(mesh), Geom::boundaryLoopCount(mesh),
             Geom::isolatedVertexCount(mesh)};
 }
@@ -80,7 +77,7 @@ TEST_CASE("mesh topology of small meshes") {
 TEST_CASE("componentCount counts interleaved pieces once each") {
     // vertices 0, 2, 4 and 1, 3, 5
     const Geom::IndexedMesh input{BrokenMeshes::momentCurvePoints(6), {{0, 2, 4}, {1, 3, 5}}};
-    const auto mesh = sMesh(input);
+    const auto mesh = meshOf(input);
     CHECK(Geom::componentCount(mesh) == 2);
     CHECK(Geom::boundaryLoopCount(mesh) == 2);
     CHECK(Geom::eulerCharacteristic(mesh) == 2);

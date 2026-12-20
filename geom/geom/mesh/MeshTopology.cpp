@@ -7,8 +7,8 @@ namespace Geom {
 
 std::size_t isolatedVertexCount(const Mesh& mesh) {
     std::size_t count = 0;
-    for (Index v = 0; v < mesh.vertexCount(); ++v) {
-        count += mesh.isIsolated(VertexId(v)) ? 1 : 0;
+    for (const VertexId v : mesh.vertices()) {
+        count += mesh.isIsolated(v) ? 1 : 0;
     }
     return count;
 }
@@ -20,31 +20,31 @@ std::int64_t eulerCharacteristic(const Mesh& mesh) {
 }
 
 std::size_t boundaryLoopCount(const Mesh& mesh) {
-    std::vector<std::uint8_t> visited(mesh.halfedgeCount(), 0);
+    std::vector<std::uint8_t> visited(mesh.halfedgeSlotCount(), 0);
     std::size_t loops = 0;
-    for (Index start = 0; start < mesh.halfedgeCount(); ++start) {
-        if (visited[start] != 0 || !mesh.isBoundary(HalfedgeId(start))) {
+    for (const HalfedgeId start : mesh.halfedges()) {
+        if (visited[start.index()] != 0 || !mesh.isBoundary(start)) {
             continue;
         }
         ++loops;
-        HalfedgeId h(start);
+        HalfedgeId h = start;
         do {
             visited[h.index()] = 1;
             h = mesh.next(h);
-        } while (h != HalfedgeId(start));
+        } while (h != start);
     }
     return loops;
 }
 
 std::size_t componentCount(const Mesh& mesh) {
-    DisjointSets pieces(mesh.vertexCount());
-    for (Index e = 0; e < mesh.edgeCount(); ++e) {
-        const HalfedgeId h = Mesh::halfedge(EdgeId(e), 0);
+    DisjointSets pieces(mesh.vertexSlotCount());
+    for (const EdgeId e : mesh.edges()) {
+        const HalfedgeId h = Mesh::halfedge(e, 0);
         pieces.unite(mesh.from(h).index(), mesh.to(h).index());
     }
     std::size_t count = 0;
-    for (Index v = 0; v < mesh.vertexCount(); ++v) {
-        count += !mesh.isIsolated(VertexId(v)) && pieces.find(v) == v ? 1 : 0;
+    for (const VertexId v : mesh.vertices()) {
+        count += !mesh.isIsolated(v) && pieces.find(v.index()) == v.index() ? 1 : 0;
     }
     return count;
 }

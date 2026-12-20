@@ -5,8 +5,8 @@
 
 namespace Geom {
 
-// overwrites one stored link of a Mesh without fixing the others, to build the corrupt meshes validate() must
-// reject; a friend of Mesh
+// overwrites one stored link or deletion flag of a Mesh without fixing the others, to build the corrupt
+// meshes validate() must reject; a friend of Mesh
 struct MeshTestAccess {
     static void setTo(Mesh& mesh, HalfedgeId h, VertexId to) { mesh.halfedges_[h.index()].to = to; }
     static void setNext(Mesh& mesh, HalfedgeId h, HalfedgeId next) { mesh.halfedges_[h.index()].next = next; }
@@ -16,6 +16,19 @@ struct MeshTestAccess {
         mesh.vertexHalfedge_[v.index()] = h;
     }
     static void setFaceHalfedge(Mesh& mesh, FaceId f, HalfedgeId h) { mesh.faceHalfedge_[f.index()] = h; }
+    // flags one element deleted (and counts it) without touching any link
+    static void setDeleted(Mesh& mesh, VertexId v) {
+        mesh.vertexDeleted_[v.index()] = 1;
+        ++mesh.deletedVertices_;
+    }
+    static void setDeleted(Mesh& mesh, EdgeId e) {
+        mesh.edgeDeleted_[e.index()] = 1;
+        ++mesh.deletedEdges_;
+    }
+    static void setDeleted(Mesh& mesh, FaceId f) {
+        mesh.faceDeleted_[f.index()] = 1;
+        ++mesh.deletedFaces_;
+    }
 };
 
 }  // namespace Geom

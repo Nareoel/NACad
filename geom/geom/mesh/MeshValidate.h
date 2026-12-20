@@ -13,6 +13,9 @@ enum class ValidationErrorKind {
     HalfedgeLinkOutOfRange,     // half-edge: to, next or prev invalid or out of range, or face out of range
     FaceHalfedgeOutOfRange,     // face: halfedge(f) invalid or out of range
     VertexHalfedgeOutOfRange,   // vertex: halfedge(v) out of range
+    HalfedgeLinkDeleted,        // half-edge: to, next, prev or face refers to a deleted element
+    FaceHalfedgeDeleted,        // face: halfedge(f) is deleted
+    VertexHalfedgeDeleted,      // vertex: halfedge(v) is deleted
     NextPrevMismatch,           // half-edge: prev(next(h)) != h or next(prev(h)) != h
     LoopNotConnected,           // half-edge: to(h) != from(next(h))
     MixedLoop,                  // half-edge: face(next(h)) != face(h)
@@ -30,8 +33,9 @@ struct ValidationError {
     Index element{cInvalidIndex};
 };
 
-// checks the links of `mesh` in passes, roughly in the order of ValidationErrorKind, and returns the first
-// offending element of the first failing pass; linear in the number of half-edges, vertices and faces
+// checks the links of the live elements of `mesh` in passes, roughly in the order of ValidationErrorKind, and
+// returns the first offending element of the first failing pass; the links of deleted elements are not
+// checked. Linear in the number of half-edge, vertex and face slots
 std::expected<void, ValidationError> validate(const Mesh& mesh);
 
 // e.g. "next/prev mismatch at h12"

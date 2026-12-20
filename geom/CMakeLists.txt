@@ -13,6 +13,7 @@ add_library(nacad_geom STATIC
     geom/mesh/Mesh.cpp
     geom/mesh/MeshBuild.cpp
     geom/mesh/MeshIds.cpp
+    geom/mesh/MeshProperties.cpp
     geom/mesh/MeshTopology.cpp
     geom/mesh/MeshValidate.cpp
     geom/repair/CorruptFaces.cpp
@@ -52,7 +53,10 @@ if(NACAD_BUILD_TESTS)
         tests/indexed/test_normals.cpp
         tests/indexed/test_seam_cut.cpp
         tests/mesh/test_mesh_build.cpp
+        tests/mesh/test_mesh_delete.cpp
+        tests/mesh/test_mesh_garbage.cpp
         tests/mesh/test_mesh_ids.cpp
+        tests/mesh/test_mesh_properties.cpp
         tests/mesh/test_mesh_ranges.cpp
         tests/mesh/test_mesh_topology.cpp
         tests/mesh/test_mesh_validate.cpp

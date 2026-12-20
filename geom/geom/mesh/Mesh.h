@@ -3,11 +3,18 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "geom/mesh/MeshIds.h"
+#include "geom/mesh/MeshProperties.h"
 #include "geom/mesh/MeshRanges.h"
 #include "geom/core/Types.h"
 
@@ -17,30 +24,76 @@ struct IndexedMesh;
 struct MeshBuild;
 struct BuildError;
 
+struct DeleteResult {
+    // copy k of a vertex split by the deletion (id = vertex slot count before the call + k) was split off
+    // splitOrigin[k]
+    std::vector<VertexId> splitOrigin;
+};
+
+// old id -> new id per kind, invalid for a removed element; half-edge h maps to 2 edge[h / 2] + (h & 1)
+struct GarbageMaps {
+    std::vector<VertexId> vertex;
+    std::vector<EdgeId> edge;
+    std::vector<FaceId> face;
+
+    HalfedgeId halfedge(HalfedgeId h) const;
+};
+
 // index-based half-edge mesh of triangles, built by buildMesh() (MeshBuild.h). Half-edges come in pairs:
 // opposite(h) = h ^ 1 and edge(h) = h >> 1. A boundary half-edge has no face, and the boundary half-edges
 // are linked into loops by next/prev. A boundary vertex's halfedge() is its outgoing boundary half-edge.
 // Accessors expect valid ids in range (asserted in debug builds). Elements and the rings around a vertex are
 // read as ranges (MeshRanges.h): vertices(), faces(), verticesAround(v), facesAround(v), ...
+// Deleting faces only flags elements as deleted (their slots stay, and live elements never refer to them);
+// garbageCollect() removes them and renumbers. Per-element data that must survive edits, garbage collection
+// and copies goes in properties (addVertexProperty<T>(), ...); positions are a fixed member.
 class Mesh {
    public:
     // an empty mesh, which is valid; only buildMesh() makes non-empty ones
     Mesh() = default;
 
-    std::size_t vertexCount() const { return positions_.size(); }
-    std::size_t halfedgeCount() const { return halfedges_.size(); }
-    std::size_t edgeCount() const { return halfedges_.size() / 2; }
-    std::size_t faceCount() const { return faceHalfedge_.size(); }
+    // live elements
+    std::size_t vertexCount() const {
+        return vertexSlotCount() - deletedCount_(deletedVertices_, vertexDeleted_);
+    }
+    std::size_t halfedgeCount() const { return 2 * edgeCount(); }
+    std::size_t edgeCount() const { return edgeSlotCount() - deletedCount_(deletedEdges_, edgeDeleted_); }
+    std::size_t faceCount() const { return faceSlotCount() - deletedCount_(deletedFaces_, faceDeleted_); }
+    // stored slots, deleted ones included: the bound for ids and for scratch arrays indexed by id
+    std::size_t vertexSlotCount() const { return positions_.size(); }
+    std::size_t halfedgeSlotCount() const { return halfedges_.size(); }
+    std::size_t edgeSlotCount() const { return halfedges_.size() / 2; }
+    std::size_t faceSlotCount() const { return faceHalfedge_.size(); }
 
-    // the ids 0 .. count; buildMesh() keeps every count below cInvalidIndex
-    ElementRange<VertexId> vertices() const {
-        return ElementRange<VertexId>(static_cast<Index>(vertexCount()));
+    bool isDeleted(VertexId v) const {
+        assert(v.isValid() && v.index() < vertexDeleted_.size());
+        return vertexDeleted_[v.index()] != 0;
     }
-    ElementRange<HalfedgeId> halfedges() const {
-        return ElementRange<HalfedgeId>(static_cast<Index>(halfedgeCount()));
+    // a half-edge is deleted with its edge
+    bool isDeleted(HalfedgeId h) const { return isDeleted(edge(h)); }
+    bool isDeleted(EdgeId e) const {
+        assert(e.isValid() && e.index() < edgeDeleted_.size());
+        return edgeDeleted_[e.index()] != 0;
     }
-    ElementRange<EdgeId> edges() const { return ElementRange<EdgeId>(static_cast<Index>(edgeCount())); }
-    ElementRange<FaceId> faces() const { return ElementRange<FaceId>(static_cast<Index>(faceCount())); }
+    bool isDeleted(FaceId f) const {
+        assert(f.isValid() && f.index() < faceDeleted_.size());
+        return faceDeleted_[f.index()] != 0;
+    }
+    bool hasGarbage() const {
+        return vertexCount() != vertexSlotCount() || edgeCount() != edgeSlotCount() ||
+               faceCount() != faceSlotCount();
+    }
+
+    // the live ids in increasing order; the slot counts stay below cInvalidIndex (fitsMeshIds()). The mesh
+    // must outlive the returned range, so a temporary mesh is refused
+    ElementRange<VertexId> vertices() const& { return {*this, static_cast<Index>(vertexSlotCount())}; }
+    ElementRange<HalfedgeId> halfedges() const& { return {*this, static_cast<Index>(halfedgeSlotCount())}; }
+    ElementRange<EdgeId> edges() const& { return {*this, static_cast<Index>(edgeSlotCount())}; }
+    ElementRange<FaceId> faces() const& { return {*this, static_cast<Index>(faceSlotCount())}; }
+    ElementRange<VertexId> vertices() const&& = delete;
+    ElementRange<HalfedgeId> halfedges() const&& = delete;
+    ElementRange<EdgeId> edges() const&& = delete;
+    ElementRange<FaceId> faces() const&& = delete;
 
     VertexId to(HalfedgeId h) const { return links_(h).to; }
     VertexId from(HalfedgeId h) const { return links_(opposite(h)).to; }
@@ -108,8 +161,85 @@ class Mesh {
         assert(v.isValid() && v.index() < positions_.size());
         return positions_[v.index()];
     }
+    // one per vertex slot, deleted ones included
     std::span<const Vec3> positions() const { return positions_; }
     std::span<Vec3> positions() { return positions_; }
+
+    // deletes the faces (in any order, repeats ignored; none may be deleted already) as one batch: their
+    // edges left without a face and their vertices left without an edge are flagged deleted too, and the
+    // boundary loops are relinked. A vertex the batch leaves with several fans is split once at the end: the
+    // fan with the lowest face keeps it, every other fan gets a copy appended (same position, vertex property
+    // values copied), in vertex order, then in order of the fans' lowest faces. Vertices that were isolated
+    // before stay. Expects a mesh that passes validate(), and leaves one
+    DeleteResult deleteFaces(std::span<const FaceId> faces);
+    DeleteResult deleteFace(FaceId f) { return deleteFaces(std::span<const FaceId>(&f, 1)); }
+    // removes the deleted slots, keeping the order of the live elements (properties too), so afterwards the
+    // slot counts equal the live counts. Every id and PropertyView taken before is stale; property handles
+    // stay valid
+    GarbageMaps garbageCollect();
+
+    // properties: named, typed per-element values, sized to the slot count. add returns std::nullopt when
+    // the name is taken for that kind; find returns std::nullopt when it is missing or holds another type.
+    // Handles stay valid on copies (which copy the values) and after garbageCollect() (which compacts them)
+    // until removeProperty(); new bowtie copies get their original's values. Properties are for long-lived
+    // data only; whoever adds one removes it (see AGENTS.md)
+    template <PropertyValue T>
+    std::optional<VertexProperty<T>> addVertexProperty(std::string name, const T& init = T{}) {
+        return addProperty_<VertexTag>(std::move(name), init);
+    }
+    template <PropertyValue T>
+    std::optional<HalfedgeProperty<T>> addHalfedgeProperty(std::string name, const T& init = T{}) {
+        return addProperty_<HalfedgeTag>(std::move(name), init);
+    }
+    template <PropertyValue T>
+    std::optional<EdgeProperty<T>> addEdgeProperty(std::string name, const T& init = T{}) {
+        return addProperty_<EdgeTag>(std::move(name), init);
+    }
+    template <PropertyValue T>
+    std::optional<FaceProperty<T>> addFaceProperty(std::string name, const T& init = T{}) {
+        return addProperty_<FaceTag>(std::move(name), init);
+    }
+    template <PropertyValue T>
+    std::optional<VertexProperty<T>> findVertexProperty(std::string_view name) const {
+        return findProperty_<VertexTag, T>(name);
+    }
+    template <PropertyValue T>
+    std::optional<HalfedgeProperty<T>> findHalfedgeProperty(std::string_view name) const {
+        return findProperty_<HalfedgeTag, T>(name);
+    }
+    template <PropertyValue T>
+    std::optional<EdgeProperty<T>> findEdgeProperty(std::string_view name) const {
+        return findProperty_<EdgeTag, T>(name);
+    }
+    template <PropertyValue T>
+    std::optional<FaceProperty<T>> findFaceProperty(std::string_view name) const {
+        return findProperty_<FaceTag, T>(name);
+    }
+    // does nothing for an invalid handle or a property that is already removed
+    template <class Tag, PropertyValue T>
+    void removeProperty(Property<Tag, T> handle) {
+        properties_<Tag>().template remove<T>(handle.slot_);
+    }
+    // the handle must refer to a live property of this kind and type (asserted in debug builds). The view
+    // points into the mesh, so a temporary mesh is refused
+    template <class Tag, PropertyValue T>
+    PropertyView<Tag, T> property(Property<Tag, T> handle) & {
+        return PropertyView<Tag, T>(std::span<T>(properties_<Tag>().template values<T>(handle.slot_)));
+    }
+    template <class Tag, PropertyValue T>
+    PropertyView<Tag, const T> property(Property<Tag, T> handle) const& {
+        return PropertyView<Tag, const T>(
+            std::span<const T>(properties_<Tag>().template values<T>(handle.slot_)));
+    }
+    template <class Tag, PropertyValue T>
+    PropertyView<Tag, T> property(Property<Tag, T> handle) && = delete;
+    template <class Tag, PropertyValue T>
+    PropertyView<Tag, const T> property(Property<Tag, T> handle) const&& = delete;
+    // in the order they were added
+    std::vector<std::string> vertexPropertyNames() const { return vertexProperties_.names(); }
+    std::vector<std::string> halfedgePropertyNames() const { return halfedgeProperties_.names(); }
+    std::vector<std::string> edgePropertyNames() const { return edgeProperties_.names(); }
+    std::vector<std::string> facePropertyNames() const { return faceProperties_.names(); }
 
    private:
     struct HalfedgeLinks {
@@ -132,11 +262,102 @@ class Mesh {
         assert(h.isValid() && h.index() < halfedges_.size());
         return halfedges_[h.index()];
     }
+    HalfedgeLinks& links_(HalfedgeId h) {
+        assert(h.isValid() && h.index() < halfedges_.size());
+        return halfedges_[h.index()];
+    }
+    void link_(HalfedgeId h, HalfedgeId next) {
+        links_(h).next = next;
+        links_(next).prev = h;
+    }
+    // a self-move-assignment leaves the vectors empty but can't reset the counts, so an empty flag vector
+    // means no deleted elements
+    static std::size_t deletedCount_(std::size_t count, const std::vector<std::uint8_t>& flags) {
+        return flags.empty() ? 0 : count;
+    }
+    // debug check: every deleted count equals the number of its set flags
+    bool deletedCountsMatchFlags_() const;
+
+    template <class Tag>
+    PropertyArrays& properties_() {
+        return const_cast<PropertyArrays&>(std::as_const(*this).properties_<Tag>());
+    }
+    template <class Tag>
+    const PropertyArrays& properties_() const {
+        if constexpr (std::is_same_v<Tag, VertexTag>) {
+            return vertexProperties_;
+        } else if constexpr (std::is_same_v<Tag, HalfedgeTag>) {
+            return halfedgeProperties_;
+        } else if constexpr (std::is_same_v<Tag, EdgeTag>) {
+            return edgeProperties_;
+        } else {
+            static_assert(std::is_same_v<Tag, FaceTag>);
+            return faceProperties_;
+        }
+    }
+    template <class Tag>
+    std::size_t slotCount_() const {
+        if constexpr (std::is_same_v<Tag, VertexTag>) {
+            return vertexSlotCount();
+        } else if constexpr (std::is_same_v<Tag, HalfedgeTag>) {
+            return halfedgeSlotCount();
+        } else if constexpr (std::is_same_v<Tag, EdgeTag>) {
+            return edgeSlotCount();
+        } else {
+            static_assert(std::is_same_v<Tag, FaceTag>);
+            return faceSlotCount();
+        }
+    }
+    template <class Tag, class T>
+    std::optional<Property<Tag, T>> addProperty_(std::string name, const T& init) {
+        const auto slot = properties_<Tag>().add(std::move(name), slotCount_<Tag>(), init);
+        return slot ? std::optional(Property<Tag, T>(*slot)) : std::nullopt;
+    }
+    template <class Tag, class T>
+    std::optional<Property<Tag, T>> findProperty_(std::string_view name) const {
+        const auto slot = properties_<Tag>().template find<T>(name);
+        return slot ? std::optional(Property<Tag, T>(*slot)) : std::nullopt;
+    }
 
     std::vector<HalfedgeLinks> halfedges_;
     std::vector<HalfedgeId> vertexHalfedge_;
     std::vector<HalfedgeId> faceHalfedge_;
     std::vector<Vec3> positions_;
+    // 1 = deleted, one per slot
+    std::vector<std::uint8_t> vertexDeleted_;
+    std::vector<std::uint8_t> edgeDeleted_;
+    std::vector<std::uint8_t> faceDeleted_;
+    // the number of set flags. A move leaves the source at 0, as it leaves the source's vectors empty, so a
+    // moved-from mesh is an empty, valid mesh
+    class DeletedCount {
+       public:
+        DeletedCount() = default;
+        DeletedCount(const DeletedCount&) = default;
+        DeletedCount& operator=(const DeletedCount&) = default;
+        DeletedCount(DeletedCount&& other) noexcept : value_(std::exchange(other.value_, 0)) {}
+        DeletedCount& operator=(DeletedCount&& other) noexcept {
+            value_ = std::exchange(other.value_, 0);
+            return *this;
+        }
+        ~DeletedCount() = default;
+
+        operator std::size_t() const { return value_; }
+        DeletedCount& operator++() {
+            ++value_;
+            return *this;
+        }
+        void reset() { value_ = 0; }
+
+       private:
+        std::size_t value_{0};
+    };
+    DeletedCount deletedVertices_;
+    DeletedCount deletedEdges_;
+    DeletedCount deletedFaces_;
+    PropertyArrays vertexProperties_;
+    PropertyArrays halfedgeProperties_;
+    PropertyArrays edgeProperties_;
+    PropertyArrays faceProperties_;
 };
 
 }  // namespace Geom

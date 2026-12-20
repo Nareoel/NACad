@@ -2,6 +2,7 @@
 #include "geom/mesh/Mesh.h"
 #include "geom/mesh/MeshBuild.h"
 #include "geom/repair/Repair.h"
+#include "mesh/MeshTestUtil.h"
 #include "repair/BrokenMeshes.h"
 #include "TestMeshes.h"
 
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <initializer_list>
 #include <iterator>
 #include <ranges>
 #include <string>
@@ -17,6 +17,10 @@
 #include <vector>
 
 namespace {
+
+using MeshTestUtil::checkMeshInvariants;
+using MeshTestUtil::ids;
+using MeshTestUtil::meshOf;
 
 using Geom::EdgeId;
 using Geom::FaceId;
@@ -39,8 +43,9 @@ static_assert(std::ranges::forward_range<const Geom::VertexRing<FaceId>>);
 static_assert(std::ranges::view<Geom::VertexRing<EdgeId>>);
 static_assert(std::ranges::borrowed_range<Geom::VertexRing<HalfedgeId>>);
 static_assert(std::ranges::borrowed_range<decltype(std::declval<const Mesh&>().facesAround(VertexId(0)))>);
+static_assert(std::ranges::borrowed_range<decltype(std::declval<const Mesh&>().faces())>);
 
-// rings hold a pointer to the mesh, so they can't be taken from a temporary one
+// rings and element ranges hold a pointer to the mesh, so they can't be taken from a temporary one
 template <class MeshT>
 concept HalfedgeRingFrom = requires(MeshT&& mesh) { std::forward<MeshT>(mesh).halfedgesAround(VertexId(0)); };
 template <class MeshT>
@@ -58,14 +63,8 @@ static_assert(HalfedgeRingFrom<Mesh&> && VertexRingFrom<Mesh&> && EdgeRingFrom<M
 static_assert(!HalfedgeRingFrom<Mesh> && !VertexRingFrom<Mesh> && !EdgeRingFrom<Mesh> && !FaceRingFrom<Mesh>);
 static_assert(!HalfedgeRingFrom<const Mesh> && !VertexRingFrom<const Mesh> && !EdgeRingFrom<const Mesh> &&
               !FaceRingFrom<const Mesh>);
-// element ranges hold only a count, so a temporary mesh is fine
-static_assert(ElementsFrom<Mesh>);
-
-Mesh sMesh(const Geom::IndexedMesh& input) {
-    auto result = Geom::buildMesh(input);
-    REQUIRE(result.has_value());
-    return std::move(result->mesh);
-}
+static_assert(ElementsFrom<const Mesh&> && ElementsFrom<Mesh&>);
+static_assert(!ElementsFrom<Mesh> && !ElementsFrom<const Mesh>);
 
 Vertices sRing(const Mesh& mesh, Geom::Index v) {
     return mesh.verticesAround(VertexId(v)) | std::ranges::to<std::vector>();
@@ -73,15 +72,6 @@ Vertices sRing(const Mesh& mesh, Geom::Index v) {
 
 Faces sFaces(const Mesh& mesh, Geom::Index v) {
     return mesh.facesAround(VertexId(v)) | std::ranges::to<std::vector>();
-}
-
-template <class IdT>
-std::vector<IdT> sIds(std::initializer_list<Geom::Index> indices) {
-    std::vector<IdT> result;
-    for (const Geom::Index index : indices) {
-        result.emplace_back(index);
-    }
-    return result;
 }
 
 std::vector<std::size_t> sValences(const Mesh& mesh) {
@@ -99,20 +89,20 @@ struct NamedMesh {
 std::vector<NamedMesh> sAllMeshes() {
     std::vector<NamedMesh> meshes;
     meshes.push_back({"empty", Mesh()});
-    meshes.push_back({"unit tetrahedron", sMesh(TestMeshes::unitTetrahedron())});
-    meshes.push_back({"regular tetrahedron", sMesh(TestMeshes::regularTetrahedron())});
-    meshes.push_back({"cube fan", sMesh(TestMeshes::unitCubeFan())});
-    meshes.push_back({"cube symmetric", sMesh(TestMeshes::unitCubeSymmetric())});
-    meshes.push_back({"strip 1", sMesh(TestMeshes::triangleStrip(1))});
-    meshes.push_back({"strip 5", sMesh(TestMeshes::triangleStrip(5))});
-    meshes.push_back({"flat sheet", sMesh(TestMeshes::flatSheet())});
-    meshes.push_back({"stray vertex", sMesh(BrokenMeshes::tetWithStrayVertex())});
+    meshes.push_back({"unit tetrahedron", meshOf(TestMeshes::unitTetrahedron())});
+    meshes.push_back({"regular tetrahedron", meshOf(TestMeshes::regularTetrahedron())});
+    meshes.push_back({"cube fan", meshOf(TestMeshes::unitCubeFan())});
+    meshes.push_back({"cube symmetric", meshOf(TestMeshes::unitCubeSymmetric())});
+    meshes.push_back({"strip 1", meshOf(TestMeshes::triangleStrip(1))});
+    meshes.push_back({"strip 5", meshOf(TestMeshes::triangleStrip(5))});
+    meshes.push_back({"flat sheet", meshOf(TestMeshes::flatSheet())});
+    meshes.push_back({"stray vertex", meshOf(BrokenMeshes::tetWithStrayVertex())});
     for (const auto& [name, input] : BrokenMeshes::all()) {
         auto repaired = Geom::Repair::repair(input);
         if (!repaired) {
             continue;
         }
-        meshes.push_back({"repaired " + name, sMesh(repaired->mesh)});
+        meshes.push_back({"repaired " + name, meshOf(repaired->mesh)});
     }
     return meshes;
 }
@@ -120,9 +110,9 @@ std::vector<NamedMesh> sAllMeshes() {
 }  // namespace
 
 TEST_CASE("element ranges list the ids 0 .. count of every kind") {
-    const auto mesh = sMesh(TestMeshes::triangleStrip(2));
-    CHECK((mesh.vertices() | std::ranges::to<std::vector>()) == sIds<VertexId>({0, 1, 2, 3}));
-    CHECK((mesh.faces() | std::ranges::to<std::vector>()) == sIds<FaceId>({0, 1}));
+    const auto mesh = meshOf(TestMeshes::triangleStrip(2));
+    CHECK((mesh.vertices() | std::ranges::to<std::vector>()) == ids<VertexId>({0, 1, 2, 3}));
+    CHECK((mesh.faces() | std::ranges::to<std::vector>()) == ids<FaceId>({0, 1}));
     CHECK(std::ranges::distance(mesh.halfedges()) == 10);
     CHECK(std::ranges::distance(mesh.edges()) == 5);
     CHECK(*std::ranges::next(mesh.halfedges().begin(), 7) == HalfedgeId(7));
@@ -145,7 +135,8 @@ TEST_CASE("element ranges of the empty mesh are empty") {
 }
 
 TEST_CASE("element range iterators compare by position and support post-increment") {
-    const Geom::ElementRange<VertexId> range(3);
+    const auto mesh = meshOf(TestMeshes::unitTetrahedron());
+    const auto range = mesh.vertices();
     auto it = range.begin();
     const auto old = it++;
     CHECK(*old == VertexId(0));
@@ -156,12 +147,12 @@ TEST_CASE("element range iterators compare by position and support post-incremen
 }
 
 TEST_CASE("the rings of the unit tetrahedron run counter-clockwise from halfedge(v)") {
-    const auto mesh = sMesh(TestMeshes::unitTetrahedron());
-    CHECK(sRing(mesh, 0) == sIds<VertexId>({2, 1, 3}));
-    CHECK(sRing(mesh, 1) == sIds<VertexId>({0, 2, 3}));
-    CHECK(sRing(mesh, 2) == sIds<VertexId>({1, 0, 3}));
-    CHECK(sRing(mesh, 3) == sIds<VertexId>({0, 1, 2}));
-    CHECK(sFaces(mesh, 0) == sIds<FaceId>({0, 1, 2}));
+    const auto mesh = meshOf(TestMeshes::unitTetrahedron());
+    CHECK(sRing(mesh, 0) == ids<VertexId>({2, 1, 3}));
+    CHECK(sRing(mesh, 1) == ids<VertexId>({0, 2, 3}));
+    CHECK(sRing(mesh, 2) == ids<VertexId>({1, 0, 3}));
+    CHECK(sRing(mesh, 3) == ids<VertexId>({0, 1, 2}));
+    CHECK(sFaces(mesh, 0) == ids<FaceId>({0, 1, 2}));
     CHECK((mesh.halfedgesAround(VertexId(0)) | std::ranges::to<std::vector>()) ==
           Halfedges{HalfedgeId(0), HalfedgeId(5), HalfedgeId(9)});
     const auto edges = mesh.edgesAround(VertexId(0)) | std::ranges::to<std::vector>();
@@ -173,13 +164,13 @@ TEST_CASE("the rings of the unit tetrahedron run counter-clockwise from halfedge
 }
 
 TEST_CASE("the rings of a triangle strip start at the boundary and skip its gap in the faces") {
-    const auto mesh = sMesh(TestMeshes::triangleStrip(2));
-    CHECK(sRing(mesh, 1) == sIds<VertexId>({0, 3, 2}));
-    CHECK(sFaces(mesh, 1) == sIds<FaceId>({1, 0}));
-    CHECK(sRing(mesh, 2) == sIds<VertexId>({3, 0, 1}));
-    CHECK(sFaces(mesh, 2) == sIds<FaceId>({0, 1}));
-    CHECK(sRing(mesh, 0) == sIds<VertexId>({2, 1}));
-    CHECK(sFaces(mesh, 0) == sIds<FaceId>({0}));
+    const auto mesh = meshOf(TestMeshes::triangleStrip(2));
+    CHECK(sRing(mesh, 1) == ids<VertexId>({0, 3, 2}));
+    CHECK(sFaces(mesh, 1) == ids<FaceId>({1, 0}));
+    CHECK(sRing(mesh, 2) == ids<VertexId>({3, 0, 1}));
+    CHECK(sFaces(mesh, 2) == ids<FaceId>({0, 1}));
+    CHECK(sRing(mesh, 0) == ids<VertexId>({2, 1}));
+    CHECK(sFaces(mesh, 0) == ids<FaceId>({0}));
     for (const VertexId v : mesh.vertices()) {
         CAPTURE(v);
         REQUIRE(mesh.isBoundary(v));
@@ -192,25 +183,25 @@ TEST_CASE("the rings of a triangle strip start at the boundary and skip its gap 
 }
 
 TEST_CASE("the rings of the flat sheet") {
-    const auto mesh = sMesh(TestMeshes::flatSheet());
-    CHECK(sRing(mesh, 4) == sIds<VertexId>({1, 0, 3, 7, 8, 5}));
-    CHECK(sFaces(mesh, 4) == sIds<FaceId>({0, 1, 4, 7, 6, 3}));
-    CHECK(sRing(mesh, 0) == sIds<VertexId>({1, 3, 4}));
-    CHECK(sRing(mesh, 1) == sIds<VertexId>({2, 0, 4, 5}));
-    CHECK(sRing(mesh, 2) == sIds<VertexId>({5, 1}));
+    const auto mesh = meshOf(TestMeshes::flatSheet());
+    CHECK(sRing(mesh, 4) == ids<VertexId>({1, 0, 3, 7, 8, 5}));
+    CHECK(sFaces(mesh, 4) == ids<FaceId>({0, 1, 4, 7, 6, 3}));
+    CHECK(sRing(mesh, 0) == ids<VertexId>({1, 3, 4}));
+    CHECK(sRing(mesh, 1) == ids<VertexId>({2, 0, 4, 5}));
+    CHECK(sRing(mesh, 2) == ids<VertexId>({5, 1}));
     CHECK(sValences(mesh) == std::vector<std::size_t>{3, 4, 2, 4, 6, 4, 2, 4, 3});
     CHECK(!mesh.isBoundary(VertexId(4)));
     CHECK(mesh.halfedgesAround(VertexId(4)).front() == mesh.halfedge(VertexId(4)));
 }
 
 TEST_CASE("the rings of the cube fan") {
-    const auto mesh = sMesh(TestMeshes::unitCubeFan());
-    CHECK(sRing(mesh, 0) == sIds<VertexId>({3, 2, 1, 5, 4, 7}));
+    const auto mesh = meshOf(TestMeshes::unitCubeFan());
+    CHECK(sRing(mesh, 0) == ids<VertexId>({3, 2, 1, 5, 4, 7}));
     CHECK(sValences(mesh) == std::vector<std::size_t>{6, 4, 4, 4, 4, 4, 6, 4});
 }
 
 TEST_CASE("an isolated vertex and the empty mesh give empty rings") {
-    const auto mesh = sMesh(BrokenMeshes::tetWithStrayVertex());
+    const auto mesh = meshOf(BrokenMeshes::tetWithStrayVertex());
     const VertexId stray(0);
     REQUIRE(mesh.isIsolated(stray));
     CHECK(mesh.halfedgesAround(stray).empty());
@@ -225,7 +216,7 @@ TEST_CASE("an isolated vertex and the empty mesh give empty rings") {
 }
 
 TEST_CASE("ring iterators compare by position and support post-increment") {
-    const auto mesh = sMesh(TestMeshes::flatSheet());
+    const auto mesh = meshOf(TestMeshes::flatSheet());
     const auto ring = mesh.verticesAround(VertexId(4));
     auto it = ring.begin();
     const auto old = it++;
@@ -241,7 +232,7 @@ TEST_CASE("ring iterators compare by position and support post-increment") {
 }
 
 TEST_CASE("rings compose with views and outlive the range object") {
-    const auto mesh = sMesh(TestMeshes::flatSheet());
+    const auto mesh = meshOf(TestMeshes::flatSheet());
     const auto positions = mesh.verticesAround(VertexId(4)) |
                            std::views::transform([&mesh](VertexId w) { return mesh.position(w).x(); }) |
                            std::ranges::to<std::vector>();
@@ -260,7 +251,7 @@ TEST_CASE("rings compose with views and outlive the range object") {
 }
 
 TEST_CASE("faceHalfedges, faceVertices and faceNeighbours share the corner order") {
-    const auto mesh = sMesh(TestMeshes::triangleStrip(2));
+    const auto mesh = meshOf(TestMeshes::triangleStrip(2));
     // see the strip in test_mesh_validate.cpp: face 0 = h0 h2 h4, face 1 = h3 h6 h8
     CHECK(mesh.faceHalfedges(FaceId(0)) == std::array{HalfedgeId(0), HalfedgeId(2), HalfedgeId(4)});
     CHECK(mesh.faceHalfedges(FaceId(1)) == std::array{HalfedgeId(3), HalfedgeId(6), HalfedgeId(8)});
@@ -269,7 +260,7 @@ TEST_CASE("faceHalfedges, faceVertices and faceNeighbours share the corner order
     CHECK(mesh.faceNeighbours(FaceId(0)) == std::array{FaceId(), FaceId(1), FaceId()});
     CHECK(mesh.faceNeighbours(FaceId(1)) == std::array{FaceId(0), FaceId(), FaceId()});
 
-    const auto tet = sMesh(TestMeshes::unitTetrahedron());
+    const auto tet = meshOf(TestMeshes::unitTetrahedron());
     for (const FaceId f : tet.faces()) {
         const auto neighbours = tet.faceNeighbours(f);
         CHECK(std::ranges::none_of(neighbours, [f](FaceId g) { return !g.isValid() || g == f; }));
@@ -279,80 +270,6 @@ TEST_CASE("faceHalfedges, faceVertices and faceNeighbours share the corner order
 TEST_CASE("ranges and face queries agree with the links on every test mesh") {
     for (const auto& [name, mesh] : sAllMeshes()) {
         CAPTURE(name);
-        std::size_t valenceSum = 0;
-        std::vector<std::size_t> faceSeen(mesh.faceCount(), 0);
-        for (const VertexId v : mesh.vertices()) {
-            valenceSum += mesh.valence(v);
-            const auto halfedges = mesh.halfedgesAround(v) | std::ranges::to<std::vector>();
-            const auto vertices = mesh.verticesAround(v) | std::ranges::to<std::vector>();
-            const auto edges = mesh.edgesAround(v) | std::ranges::to<std::vector>();
-            REQUIRE(halfedges.size() == mesh.valence(v));
-            REQUIRE(vertices.size() == halfedges.size());
-            REQUIRE(edges.size() == halfedges.size());
-            for (std::size_t k = 0; k < halfedges.size(); ++k) {
-                CHECK(mesh.from(halfedges[k]) == v);
-                CHECK(mesh.to(halfedges[k]) == vertices[k]);
-                CHECK(Mesh::edge(halfedges[k]) == edges[k]);
-                // counter-clockwise: the next outgoing half-edge leaves through the face before this one
-                CHECK(halfedges[(k + 1) % halfedges.size()] == Mesh::opposite(mesh.prev(halfedges[k])));
-                // a manifold vertex has no ring vertex twice
-                CHECK(std::ranges::count(vertices, vertices[k]) == 1);
-            }
-            // each face around v holds v and the ends of the two outgoing half-edges bounding it, in its own
-            // corner order (counter-clockwise for the face)
-            std::vector<FaceId> expectedFaces;
-            for (std::size_t k = 0; k < halfedges.size(); ++k) {
-                const FaceId f = mesh.face(halfedges[k]);
-                if (!f.isValid()) {
-                    continue;
-                }
-                expectedFaces.push_back(f);
-                const std::array<VertexId, 3> corners{v, vertices[k], vertices[(k + 1) % vertices.size()]};
-                const auto faceCorners = mesh.faceVertices(f);
-                bool rotation = false;
-                for (std::size_t shift = 0; shift < 3; ++shift) {
-                    rotation = rotation || (faceCorners[shift] == corners[0] &&
-                                            faceCorners[(shift + 1) % 3] == corners[1] &&
-                                            faceCorners[(shift + 2) % 3] == corners[2]);
-                }
-                CHECK(rotation);
-            }
-            const auto faces = mesh.facesAround(v) | std::ranges::to<std::vector>();
-            CHECK(faces == expectedFaces);
-            CHECK(faces.size() + (mesh.isBoundary(v) ? 1 : 0) == mesh.valence(v));
-            for (const FaceId f : faces) {
-                REQUIRE(f.isValid());
-                ++faceSeen[f.index()];
-                CHECK(std::ranges::count(mesh.faceVertices(f), v) == 1);
-            }
-        }
-        CHECK(valenceSum == mesh.halfedgeCount());
-        CHECK(std::ranges::all_of(faceSeen, [](std::size_t seen) { return seen == 3; }));
-
-        for (const FaceId f : mesh.faces()) {
-            const auto halfedges = mesh.faceHalfedges(f);
-            const auto vertices = mesh.faceVertices(f);
-            const auto neighbours = mesh.faceNeighbours(f);
-            CHECK(halfedges[0] == mesh.halfedge(f));
-            for (int k = 0; k < 3; ++k) {
-                CHECK(mesh.next(halfedges[k]) == halfedges[(k + 1) % 3]);
-                CHECK(mesh.face(halfedges[k]) == f);
-                CHECK(mesh.from(halfedges[k]) == vertices[k]);
-                const FaceId g = neighbours[k];
-                CHECK(g == mesh.face(Mesh::opposite(halfedges[k])));
-                if (g.isValid()) {
-                    // symmetric: f is g's neighbour across the same edge
-                    const auto back = mesh.faceNeighbours(g);
-                    const auto across = mesh.faceHalfedges(g);
-                    bool found = false;
-                    for (int j = 0; j < 3; ++j) {
-                        found = found || (back[j] == f && across[j] == Mesh::opposite(halfedges[k]));
-                    }
-                    CHECK(found);
-                } else {
-                    CHECK(mesh.isBoundary(Mesh::edge(halfedges[k])));
-                }
-            }
-        }
+        checkMeshInvariants(mesh);
     }
 }

@@ -12,7 +12,9 @@ namespace Geom {
 
 class Mesh;
 
-template <class IdT>
+// walks the live ids 0 .. count of one kind of element, skipping deleted slots. MeshT is a parameter only so
+// that Mesh can return these ranges before it is complete; it is always Mesh
+template <class IdT, class MeshT = Mesh>
 class ElementIterator {
    public:
     // NOLINTBEGIN(readability-identifier-naming): names required by the standard iterator concepts
@@ -22,11 +24,14 @@ class ElementIterator {
     // NOLINTEND(readability-identifier-naming)
 
     ElementIterator() = default;
-    ElementIterator(Index index, Index count) : index_(index), count_(count) {}
+    ElementIterator(const MeshT* mesh, Index index, Index count) : mesh_(mesh), index_(index), count_(count) {
+        skipDeleted_();
+    }
 
     IdT operator*() const { return IdT(index_); }
     ElementIterator& operator++() {
         ++index_;
+        skipDeleted_();
         return *this;
     }
     ElementIterator operator++(int) {
@@ -43,23 +48,32 @@ class ElementIterator {
     }
 
    private:
+    void skipDeleted_() {
+        while (index_ != count_ && mesh_->isDeleted(IdT(index_))) {
+            ++index_;
+        }
+    }
+
+    const MeshT* mesh_{nullptr};
     Index index_{0};
     Index count_{0};
 };
 
-// the ids 0 .. count of one kind of element. The range holds only the count, so it doesn't refer to the mesh
-// and stays usable after the mesh is gone (std::ranges::borrowed_range)
-template <class IdT>
-class ElementRange : public std::ranges::view_interface<ElementRange<IdT>> {
+// the live elements of one kind, in id order. Holds a pointer to the mesh, which must outlive the range and
+// its iterators (it is borrowed: iterators stay valid after the range object itself is gone); slots the mesh
+// gains after the range was made aren't visited
+template <class IdT, class MeshT = Mesh>
+class ElementRange : public std::ranges::view_interface<ElementRange<IdT, MeshT>> {
    public:
     ElementRange() = default;
-    explicit ElementRange(Index count) : count_(count) {}
+    ElementRange(const MeshT& mesh, Index slotCount) : mesh_(&mesh), slotCount_(slotCount) {}
 
-    ElementIterator<IdT> begin() const { return {0, count_}; }
+    ElementIterator<IdT, MeshT> begin() const { return {mesh_, 0, slotCount_}; }
     std::default_sentinel_t end() const { return {}; }
 
    private:
-    Index count_{0};
+    const MeshT* mesh_{nullptr};
+    Index slotCount_{0};
 };
 
 // walks the outgoing half-edges of a vertex counter-clockwise, h -> opposite(prev(h)), from halfedge(v), so a
@@ -150,8 +164,8 @@ class VertexRing : public std::ranges::view_interface<VertexRing<IdT, MeshT>> {
 }  // namespace Geom
 
 // NOLINTBEGIN(readability-identifier-naming): specialisations of a standard variable template
-template <class IdT>
-inline constexpr bool std::ranges::enable_borrowed_range<Geom::ElementRange<IdT>> = true;
+template <class IdT, class MeshT>
+inline constexpr bool std::ranges::enable_borrowed_range<Geom::ElementRange<IdT, MeshT>> = true;
 
 template <class IdT, class MeshT>
 inline constexpr bool std::ranges::enable_borrowed_range<Geom::VertexRing<IdT, MeshT>> = true;

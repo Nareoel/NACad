@@ -148,17 +148,24 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
 }
 
 std::optional<IndexedMesh> toIndexedMesh(const Mesh& mesh) {
+    // live vertices numbered in order, as garbageCollect() does
+    std::vector<Index> vertexMap(mesh.vertexSlotCount(), cInvalidIndex);
     IndexedMesh result;
-    result.positions.assign(mesh.positions().begin(), mesh.positions().end());
+    result.positions.reserve(mesh.vertexCount());
+    for (const VertexId v : mesh.vertices()) {
+        vertexMap[v.index()] = static_cast<Index>(result.positions.size());
+        result.positions.push_back(mesh.position(v));
+    }
     result.triangles.reserve(mesh.faceCount());
-    for (Index face = 0; face < mesh.faceCount(); ++face) {
-        const HalfedgeId h = mesh.halfedge(FaceId(face));
+    for (const FaceId face : mesh.faces()) {
+        const HalfedgeId h = mesh.halfedge(face);
         const HalfedgeId second = mesh.next(h);
         const HalfedgeId third = mesh.next(second);
         if (second == h || third == h || mesh.next(third) != h) {
             return std::nullopt;
         }
-        result.triangles.push_back({mesh.from(h).index(), mesh.to(h).index(), mesh.to(second).index()});
+        result.triangles.push_back({vertexMap[mesh.from(h).index()], vertexMap[mesh.to(h).index()],
+                                    vertexMap[mesh.to(second).index()]});
     }
     return result;
 }

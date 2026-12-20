@@ -26,6 +26,7 @@ TEST_CASE("buildEdgeTable lists edges in first-occurrence order with their faces
         {{0, 1, 2}, {1, 3, 2}}};
     const auto table = Geom::buildEdgeTable(mesh);
     CHECK(table.edges == EdgeList{{0, 1}, {1, 2}, {0, 2}, {1, 3}, {2, 3}});
+    CHECK(table.edgeCount() == 5);
     CHECK(table.edgeFaceOffsets == OffsetList{0, 1, 3, 4, 5, 6});
     CHECK(table.edgeFaceList == IndexList{0, 0, 1, 0, 1, 1});
     CHECK(sFacesOf(table, 0) == IndexList{0});
@@ -39,7 +40,7 @@ TEST_CASE("buildEdgeTable gives every edge of a closed cube two faces") {
     CHECK(table.edges.size() == 18);
     CHECK(table.edgeFaceOffsets.size() == 19);
     CHECK(table.edgeFaceList.size() == 36);
-    for (Geom::Index edge = 0; edge < table.edges.size(); ++edge) {
+    for (Geom::Index edge = 0; edge < table.edgeCount(); ++edge) {
         CHECK(table.facesOf(edge).size() == 2);
     }
 }
@@ -47,6 +48,7 @@ TEST_CASE("buildEdgeTable gives every edge of a closed cube two faces") {
 TEST_CASE("buildEdgeTable of an empty mesh has one offset and no faces") {
     const auto table = Geom::buildEdgeTable({});
     CHECK(table.edges.empty());
+    CHECK(table.edgeCount() == 0);
     CHECK(table.edgeFaceOffsets == OffsetList{0});
     CHECK(table.edgeFaceList.empty());
     CHECK(table.faceEdges.empty());

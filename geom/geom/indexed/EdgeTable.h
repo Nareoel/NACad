@@ -31,6 +31,8 @@ struct EdgeTable {
     std::vector<Index> edgeFaceList;              // per edge its faces, ascending
     std::vector<std::array<Index, 3>> faceEdges;  // per face, the edge from corner k to corner k + 1
 
+    // edges.size() as an Index; buildEdgeTable() only asserts that it fits, callers check fitsMeshIds() first
+    Index edgeCount() const { return static_cast<Index>(edges.size()); }
     // the faces of one edge, ascending; in the square above facesOf(2) = {0, 1} (the diagonal is in
     // both faces) and facesOf(0) = {0} (the bottom edge is only in f0)
     std::span<const Index> facesOf(Index edge) const;

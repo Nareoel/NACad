@@ -53,6 +53,7 @@ if(NACAD_BUILD_TESTS)
         tests/indexed/test_seam_cut.cpp
         tests/mesh/test_mesh_build.cpp
         tests/mesh/test_mesh_ids.cpp
+        tests/mesh/test_mesh_ranges.cpp
         tests/mesh/test_mesh_topology.cpp
         tests/mesh/test_mesh_validate.cpp
         tests/repair/test_corrupt_faces.cpp

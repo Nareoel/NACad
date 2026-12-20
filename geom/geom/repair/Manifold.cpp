@@ -146,8 +146,8 @@ NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh) {
     NonManifoldCutResult result;
     {
         const EdgeTable table = buildEdgeTable(mesh);
-        for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-            if (table.facesOf(static_cast<Index>(edge)).size() > 2) {
+        for (Index edge = 0; edge < table.edgeCount(); ++edge) {
+            if (table.facesOf(edge).size() > 2) {
                 result.nonManifoldEdges.push_back(table.edges[edge]);
             }
         }
@@ -194,8 +194,8 @@ NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh) {
 std::size_t countNonManifoldEdges(const IndexedMesh& mesh) {
     const EdgeTable table = buildEdgeTable(mesh);
     std::size_t count = 0;
-    for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-        count += table.facesOf(static_cast<Index>(edge)).size() > 2 ? 1 : 0;
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
+        count += table.facesOf(edge).size() > 2 ? 1 : 0;
     }
     return count;
 }

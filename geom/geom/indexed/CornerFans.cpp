@@ -19,8 +19,8 @@ std::size_t sCorner(const IndexedMesh& mesh, Index face, Index vertex) {
 std::vector<std::size_t> cornerFans(const IndexedMesh& mesh, const EdgeTable& table) {
     const std::size_t cornerCount = std::size_t{3} * mesh.triangles.size();
     DisjointSets corners(cornerCount);
-    for (std::size_t edge = 0; edge < table.edges.size(); ++edge) {
-        const auto faces = table.facesOf(static_cast<Index>(edge));
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
+        const auto faces = table.facesOf(edge);
         if (faces.size() != 2 || faces[0] == faces[1]) {
             continue;
         }

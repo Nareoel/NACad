@@ -228,11 +228,11 @@ TEST_CASE("validate finds two fans chained into one rotation by crossed boundary
     MeshTestAccess::setPrev(mesh, next1, entering[0]);
     MeshTestAccess::setNext(mesh, entering[1], next0);
     MeshTestAccess::setPrev(mesh, next0, entering[1]);
-    // the rotation alone can't tell: it is one cycle through all four outgoing half-edges
+    // the counter-clockwise rotation alone can't tell: it is one cycle through all four outgoing half-edges
     HalfedgeId h = mesh.halfedge(VertexId(0));
     int visited = 0;
     do {
-        h = mesh.next(Mesh::opposite(h));
+        h = Mesh::opposite(mesh.prev(h));
         ++visited;
     } while (h != mesh.halfedge(VertexId(0)) && visited < 10);
     REQUIRE(visited == 4);

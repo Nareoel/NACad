@@ -42,7 +42,7 @@ std::optional<BuildError> sCheckFaces(const IndexedMesh& input) {
 }
 
 std::optional<BuildError> sCheckEdges(const IndexedMesh& input, const EdgeTable& table) {
-    for (Index edge = 0; edge < table.edges.size(); ++edge) {
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
         const auto faces = table.facesOf(edge);
         if (faces.size() > 2) {
             return BuildError{BuildErrorKind::NonManifoldEdge, faces[2], faces[0]};
@@ -117,14 +117,14 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
     // after the split every vertex has at most one outgoing boundary half-edge; a boundary half-edge 2e + 1
     // starts where its partner 2e ends
     std::vector<HalfedgeId> vertexHalfedge(positions.size());
-    for (Index edge = 0; edge < table.edges.size(); ++edge) {
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
         if (table.facesOf(edge).size() == 1) {
             const Index from = links[2 * edge].to.index();
             assert(!vertexHalfedge[from].isValid());
             vertexHalfedge[from] = HalfedgeId(2 * edge + 1);
         }
     }
-    for (Index edge = 0; edge < table.edges.size(); ++edge) {
+    for (Index edge = 0; edge < table.edgeCount(); ++edge) {
         if (table.facesOf(edge).size() == 1) {
             const Index h = 2 * edge + 1;
             const HalfedgeId next = vertexHalfedge[links[h].to.index()];
@@ -145,14 +145,6 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
         std::move(splitOrigin)};
     assert(validate(result.mesh));
     return result;
-}
-
-bool fitsMeshIds(std::size_t vertexCount, std::size_t faceCount) {
-    // a face adds at most three half-edge pairs, and at most three vertex copies (one per corner)
-    constexpr auto cLimit = std::uint64_t{cInvalidIndex};
-    const auto vertices = std::uint64_t{vertexCount};
-    const auto faces = std::uint64_t{faceCount};
-    return vertices < cLimit && faces <= (cLimit - 1) / 6 && vertices + 3 * faces < cLimit;
 }
 
 std::optional<IndexedMesh> toIndexedMesh(const Mesh& mesh) {

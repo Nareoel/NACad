@@ -36,8 +36,7 @@ EdgeTable buildEdgeTable(const IndexedMesh& mesh) {
         for (int corner = 0; corner < 3; ++corner) {
             const Index a = std::min(triangle[corner], triangle[(corner + 1) % 3]);
             const Index b = std::max(triangle[corner], triangle[(corner + 1) % 3]);
-            const auto [it, inserted] =
-                edgeOfKey.try_emplace(sEdgeKey(a, b), static_cast<Index>(table.edges.size()));
+            const auto [it, inserted] = edgeOfKey.try_emplace(sEdgeKey(a, b), table.edgeCount());
             if (inserted) {
                 assert(table.edges.size() < cInvalidIndex);
                 table.edges.push_back({a, b});

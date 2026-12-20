@@ -33,17 +33,13 @@ struct MeshBuild {
     std::vector<VertexId> splitOrigin;
 };
 
-// whether a mesh with this many input vertices and faces gets ids below cInvalidIndex for every half-edge and
-// for every vertex, bowtie copies included
-bool fitsMeshIds(std::size_t vertexCount, std::size_t faceCount);
-
 // builds the half-edge mesh of a repaired mesh (Repair::repair()): at most two faces per edge, running it in
 // opposite directions, and no repeated index in a face; anything else is rejected with the first offending
-// face (TooManyElements first, then invalid and repeated indices in face order, then edges in
-// buildEdgeTable() order). Mesh edge e is buildEdgeTable(mesh) edge e; its half-edge 2 e lies in the edge's
-// first face, 2 e + 1 in its second face or on the boundary. Every bowtie vertex is split: the first fan
-// around it (in corner order 3 f + k) keeps it and every further fan gets a copy at the same position.
-// Non-finite positions are accepted.
+// face (TooManyElements first, by fitsMeshIds() in IndexedMesh.h; then invalid and repeated indices in face
+// order, then edges in buildEdgeTable() order). Mesh edge e is buildEdgeTable(mesh) edge e; its half-edge 2 e
+// lies in the edge's first face, 2 e + 1 in its second face or on the boundary. Every bowtie vertex is split:
+// the first fan around it (in corner order 3 f + k) keeps it and every further fan gets a copy at the same
+// position. Non-finite positions are accepted.
 std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& mesh);
 
 // faces in id order with corner 0 = from(halfedge(f)) and positions in id order, so

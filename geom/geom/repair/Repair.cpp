@@ -45,6 +45,9 @@ std::expected<Result, Failure> repair(IndexedMesh mesh, const Options& options) 
     Report report;
     report.inputVertices = mesh.positions.size();
     report.inputFaces = mesh.triangles.size();
+    if (!fitsMeshIds(report.inputVertices, report.inputFaces)) {
+        return std::unexpected(Failure{.error = Error::TooManyElements, .totalFaces = report.inputFaces});
+    }
 
     auto corrupt = dropCorruptFaces(std::move(mesh));
     report.facesWithBadIndex = corrupt.facesWithBadIndex;

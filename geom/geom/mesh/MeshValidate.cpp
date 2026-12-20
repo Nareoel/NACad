@@ -131,11 +131,13 @@ std::expected<void, ValidationError> sCheckVertices(const Mesh& mesh) {
         if (boundaryOutDegree[v] > 1) {
             return sError(Kind::NonManifoldVertex, v);
         }
-        // h -> next(opposite(h)) is a permutation of v's outgoing half-edges; one fan = one cycle through all
+        // the counter-clockwise step h -> opposite(prev(h)) of the circulators is a permutation of v's
+        // outgoing half-edges; one fan = one cycle through all. Bounded by the out-degree, since links may be
+        // corrupt
         Index visited = 0;
         HalfedgeId h = start;
         do {
-            h = mesh.next(Mesh::opposite(h));
+            h = Mesh::opposite(mesh.prev(h));
             ++visited;
         } while (h != start && visited < outDegree[v]);
         if (h != start || visited != outDegree[v]) {

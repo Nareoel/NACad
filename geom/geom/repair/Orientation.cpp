@@ -148,7 +148,7 @@ bool sIsInsideOut(const IndexedMesh& mesh, std::span<const Index> faces, Scalar 
 OrientResult orient(IndexedMesh mesh, OrientationPolicy policy, Scalar insideOutVolumeRatio) {
     const auto faceCount = mesh.triangles.size();
     const EdgeTable table = buildEdgeTable(mesh);
-    assert(std::ranges::all_of(std::views::iota(Index{0}, static_cast<Index>(table.edges.size())),
+    assert(std::ranges::all_of(std::views::iota(Index{0}, table.edgeCount()),
                                [&table](Index edge) { return table.facesOf(edge).size() <= 2; }));
     std::vector<std::uint8_t> visited(faceCount, 0);
     std::vector<std::uint8_t> flipped(faceCount, 0);

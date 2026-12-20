@@ -377,20 +377,6 @@ TEST_CASE("buildMesh rejects input that breaks repair()'s guarantees, naming the
     sCheckError({BrokenMeshes::unitSquarePositions(), {{0, 1, 2}, {9, 9, 1}}}, Kind::InvalidIndex, 1, cNone);
 }
 
-TEST_CASE("fitsMeshIds keeps every half-edge and vertex id below cInvalidIndex") {
-    constexpr std::size_t cLimit = Geom::cInvalidIndex;
-    CHECK(Geom::fitsMeshIds(0, 0));
-    CHECK(Geom::fitsMeshIds(cLimit - 1, 0));
-    CHECK(!Geom::fitsMeshIds(cLimit, 0));
-    // 6 x 715827882 = 4294967292 half-edges at most
-    CHECK(Geom::fitsMeshIds(0, 715827882));
-    CHECK(!Geom::fitsMeshIds(0, 715827883));
-    CHECK(!Geom::fitsMeshIds(0, std::numeric_limits<std::size_t>::max()));
-    // every corner may become a vertex copy
-    CHECK(Geom::fitsMeshIds(cLimit - 301, 100));
-    CHECK(!Geom::fitsMeshIds(cLimit - 300, 100));
-}
-
 TEST_CASE("buildMesh accepts non-finite positions") {
     SUBCASE("nanVertex without its face: an isolated NaN vertex") {
         auto input = BrokenMeshes::nanVertex();

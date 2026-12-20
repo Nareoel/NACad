@@ -122,6 +122,7 @@ TEST_CASE("validate finds live elements that refer to deleted ones") {
         // the strip without f1 has lost e3 = h6, h7 and e4 = h8, h9
         auto mesh = sStrip();
         mesh.deleteFace(FaceId(1));
+        REQUIRE(Geom::validate(mesh).has_value());
         REQUIRE(mesh.isDeleted(HalfedgeId(6)));
         MeshTestAccess::setFaceHalfedge(mesh, FaceId(0), HalfedgeId(6));
         sCheckError(mesh, Kind::FaceHalfedgeDeleted, 0);
@@ -129,6 +130,7 @@ TEST_CASE("validate finds live elements that refer to deleted ones") {
     SUBCASE("a vertex's half-edge") {
         auto mesh = sStrip();
         mesh.deleteFace(FaceId(1));
+        REQUIRE(Geom::validate(mesh).has_value());
         MeshTestAccess::setVertexHalfedge(mesh, VertexId(1), HalfedgeId(7));
         sCheckError(mesh, Kind::VertexHalfedgeDeleted, 1);
     }

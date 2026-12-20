@@ -44,8 +44,9 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& mesh);
 
 // faces in id order with corner 0 = from(halfedge(f)) and positions in id order, so
 // toIndexedMesh(buildMesh(m)->mesh) == m for a mesh m without bowties; std::nullopt when a face loop isn't a
-// triangle. Only live elements are written, numbered as garbageCollect() would number them. Expects a mesh
-// that passes validate(): only the loop length is checked, other corruption gives wrong data.
+// triangle. Only live elements are written, numbered as garbageCollect() would number them, so with garbage
+// triangle k isn't FaceId(k): call garbageCollect() first if you need ids to match. Expects a mesh that
+// passes validate(): only the loop length is checked, other corruption gives wrong data.
 std::optional<IndexedMesh> toIndexedMesh(const Mesh& mesh);
 
 }  // namespace Geom

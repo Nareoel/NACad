@@ -30,6 +30,11 @@ std::vector<std::string> PropertyArrays::names() const {
 void PropertyArrays::appendCopies(std::span<const Index> slots) {
     for (const auto& column : columns_) {
         if (column != nullptr) {
+            column->reserveForAppend(slots.size());
+        }
+    }
+    for (const auto& column : columns_) {
+        if (column != nullptr) {
             column->appendCopies(slots);
         }
     }

@@ -9,6 +9,16 @@ namespace Geom {
 
 namespace {
 
+// the capacity at least doubles, so appending a few values per call stays amortised O(1) (a plain
+// reserve(size + extra) would make one-at-a-time deletion quadratic)
+template <class T>
+void sReserveForAppend(std::vector<T>& values, std::size_t extra) {
+    const std::size_t needed = values.size() + extra;
+    if (needed > values.capacity()) {
+        values.reserve(std::max(needed, 2 * values.capacity()));
+    }
+}
+
 // old slot -> new slot for the slots not flagged deleted, in order; returns the new count
 std::size_t sCompactionMap(const std::vector<std::uint8_t>& deleted, std::vector<Index>& map) {
     map.assign(deleted.size(), cInvalidIndex);
@@ -97,13 +107,17 @@ bool Mesh::deletedCountsMatchFlags_() const {
            count(faceDeleted_) == deletedCount_(deletedFaces_, faceDeleted_);
 }
 
-// three phases: plan everything without touching the mesh, allocate (vertex slots and property values for
-// the copies), then change links and flags without allocating. The code neither throws nor catches, and an
-// allocation failure is not recovered from
+// plans without touching the mesh, then reserves every array it grows, then changes links and flags. The
+// code neither throws nor catches: an allocation failure isn't recovered from, but a failed reservation
+// happens before any change
 DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
     std::vector<FaceId> batch(faces.begin(), faces.end());
     std::ranges::sort(batch);
     batch.erase(std::ranges::unique(batch).begin(), batch.end());
+    std::erase_if(batch, [this](FaceId f) {
+        assert(f.isValid() && f.index() < faceSlotCount());
+        return isDeleted(f);
+    });
     // after the batch, h has no face
     const auto boundaryAfter = [this, &batch](HalfedgeId h) {
         return isBoundary(h) || std::ranges::binary_search(batch, face(h));
@@ -112,7 +126,6 @@ DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
     std::vector<VertexId> touched;
     std::vector<EdgeId> deadEdges;
     for (const FaceId f : batch) {
-        assert(f.isValid() && f.index() < faceSlotCount() && !isDeleted(f));
         const auto corners = faceVertices(f);
         touched.insert(touched.end(), corners.begin(), corners.end());
         for (const HalfedgeId h : faceHalfedges(f)) {
@@ -126,12 +139,8 @@ DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
     std::ranges::sort(deadEdges);
     deadEdges.erase(std::ranges::unique(deadEdges).begin(), deadEdges.end());
 
-    // per touched vertex: its outgoing half-edges that survive, in the counter-clockwise order of its current
-    // rotation (one fan, as the mesh is valid). The sector after outgoing[k] is face(outgoing[k]); a gap
-    // there ends a fan, whose half-edges run from the one after the previous gap to outgoing[k]. Each fan's
-    // incoming boundary half-edge (opposite of its first half-edge) will be linked to its outgoing boundary
-    // half-edge outgoing[k], so every fan becomes its own rotation; the fan with the lowest face keeps the
-    // vertex and the others get copies
+    // per touched vertex: its surviving outgoing half-edges in rotation order. A gap after outgoing[k] ends
+    // a fan; linking each fan's incoming boundary half-edge to its outgoing one makes it its own rotation
     struct Fan {
         std::size_t first{0};  // in `outgoing`, cyclic
         std::size_t last{0};   // the boundary half-edge
@@ -186,9 +195,9 @@ DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
     const std::size_t newSlots = positions_.size() + copyOrigins.size();
     DeleteResult result;
     result.splitOrigin.reserve(copyOrigins.size());
-    positions_.reserve(newSlots);
-    vertexHalfedge_.reserve(newSlots);
-    vertexDeleted_.reserve(newSlots);
+    sReserveForAppend(positions_, copyOrigins.size());
+    sReserveForAppend(vertexHalfedge_, copyOrigins.size());
+    sReserveForAppend(vertexDeleted_, copyOrigins.size());
     vertexProperties_.appendCopies(copyOrigins);
 
     // nothing below allocates
@@ -241,8 +250,6 @@ DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
             }
         }
     }
-    assert(deletedCountsMatchFlags_());
-    assert(validate(*this));
     return result;
 }
 

@@ -165,12 +165,11 @@ class Mesh {
     std::span<const Vec3> positions() const { return positions_; }
     std::span<Vec3> positions() { return positions_; }
 
-    // deletes the faces (in any order, repeats ignored; none may be deleted already) as one batch: their
-    // edges left without a face and their vertices left without an edge are flagged deleted too, and the
-    // boundary loops are relinked. A vertex the batch leaves with several fans is split once at the end: the
-    // fan with the lowest face keeps it, every other fan gets a copy appended (same position, vertex property
-    // values copied), in vertex order, then in order of the fans' lowest faces. Vertices that were isolated
-    // before stay. Expects a mesh that passes validate(), and leaves one
+    // deletes the faces as one batch, in any order; repeats and already deleted faces are skipped. Edges left
+    // without a face and vertices left without an edge are flagged too (vertices isolated before stay). A
+    // vertex left with several fans is split: the fan with the lowest face keeps it, every other fan gets a
+    // copy appended (vertex properties copied), in vertex order, then by lowest face. Expects a mesh that
+    // passes validate(), and leaves one
     DeleteResult deleteFaces(std::span<const FaceId> faces);
     DeleteResult deleteFace(FaceId f) { return deleteFaces(std::span<const FaceId>(&f, 1)); }
     // removes the deleted slots, keeping the order of the live elements (properties too), so afterwards the
@@ -215,21 +214,26 @@ class Mesh {
     std::optional<FaceProperty<T>> findFaceProperty(std::string_view name) const {
         return findProperty_<FaceTag, T>(name);
     }
-    // does nothing for an invalid handle or a property that is already removed
+    // whether the handle's slot holds a live property of its type (false for a default-constructed handle or
+    // a removed property); a handle from another mesh is checked only by slot and type
+    template <class Tag, PropertyValue T>
+    bool hasProperty(Property<Tag, T> handle) const {
+        return properties_<Tag>().template has<T>(handle.slot_);
+    }
+    // does nothing unless hasProperty(handle)
     template <class Tag, PropertyValue T>
     void removeProperty(Property<Tag, T> handle) {
         properties_<Tag>().template remove<T>(handle.slot_);
     }
-    // the handle must refer to a live property of this kind and type (asserted in debug builds). The view
-    // points into the mesh, so a temporary mesh is refused
+    // an empty view (size 0) unless hasProperty(handle). The view points into the mesh, so a temporary mesh
+    // is refused
     template <class Tag, PropertyValue T>
     PropertyView<Tag, T> property(Property<Tag, T> handle) & {
-        return PropertyView<Tag, T>(std::span<T>(properties_<Tag>().template values<T>(handle.slot_)));
+        return PropertyView<Tag, T>(properties_<Tag>().template values<T>(handle.slot_));
     }
     template <class Tag, PropertyValue T>
     PropertyView<Tag, const T> property(Property<Tag, T> handle) const& {
-        return PropertyView<Tag, const T>(
-            std::span<const T>(properties_<Tag>().template values<T>(handle.slot_)));
+        return PropertyView<Tag, const T>(properties_<Tag>().template values<T>(handle.slot_));
     }
     template <class Tag, PropertyValue T>
     PropertyView<Tag, T> property(Property<Tag, T> handle) && = delete;
@@ -270,8 +274,8 @@ class Mesh {
         links_(h).next = next;
         links_(next).prev = h;
     }
-    // a self-move-assignment leaves the vectors empty but can't reset the counts, so an empty flag vector
-    // means no deleted elements
+    // empty flags mean no deleted elements, whatever the count (a self-move may empty the vectors but keeps
+    // the counts)
     static std::size_t deletedCount_(std::size_t count, const std::vector<std::uint8_t>& flags) {
         return flags.empty() ? 0 : count;
     }

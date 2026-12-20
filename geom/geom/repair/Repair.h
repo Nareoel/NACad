@@ -79,7 +79,9 @@ struct Failure {
 // fails with TooManyElements when the input breaks fitsMeshIds() (checked first); then dropCorruptFaces
 // (fails when more than maxCorruptFaceRatio of the faces are corrupt) -> weld -> removeDegenerateFaces ->
 // removeDuplicateFaces -> cutNonManifoldEdges -> orient -> findNonManifoldVertices ->
-// removeUnreferencedVertices. Pass the mesh with std::move when the input isn't needed afterwards.
+// removeUnreferencedVertices. Pass the mesh with std::move when the input isn't needed afterwards. The size
+// limit is checked on the input only: in theory the seam copies could push buildMesh() of the output over it
+// (about 4G elements).
 std::expected<Result, Failure> repair(IndexedMesh mesh, const Options& options = {});
 
 // the report repair() would give, without changing the mesh

@@ -273,6 +273,7 @@ TEST_CASE("deleting the faces one by one gives the same surface as one batch") {
     batch.deleteFaces(ids<FaceId>({3, 2}));
     auto single = meshOf(TestMeshes::flatSheet());
     const auto first = single.deleteFace(FaceId(3));
+    REQUIRE(Geom::validate(single).has_value());
     const auto second = single.deleteFace(FaceId(2));
     // the first call made copies v9 and v10; the second deletes v9 (it held only f2) and v2
     CHECK(first.splitOrigin == ids<VertexId>({1, 5}));
@@ -412,6 +413,76 @@ TEST_CASE("deletion keeps the mesh valid for random batches and sequences") {
             CHECK(sSurface(mesh) == sSurface(meshOf(sWithout(input, batch))));
         }
     }
+}
+
+TEST_CASE("repeated and already deleted faces are skipped") {
+    auto mesh = meshOf(TestMeshes::flatSheet());
+    mesh.deleteFace(FaceId(4));
+    const auto counts = sCounts(mesh);
+    const auto state = MeshTestUtil::stateOf(mesh);
+
+    const auto second = mesh.deleteFace(FaceId(4));
+    CHECK(second.splitOrigin.empty());
+    CHECK(sCounts(mesh) == counts);
+    CHECK(MeshTestUtil::stateOf(mesh) == state);
+    checkMeshInvariants(mesh);
+
+    // a batch holding a deleted face deletes only the others, as the batch without it does
+    auto reference = mesh;
+    const auto expected = reference.deleteFaces(ids<FaceId>({1, 6}));
+    const auto result = mesh.deleteFaces(ids<FaceId>({6, 4, 1, 4, 6}));
+    CHECK(result.splitOrigin == expected.splitOrigin);
+    CHECK(MeshTestUtil::stateOf(mesh) == MeshTestUtil::stateOf(reference));
+    CHECK(mesh.faceCount() == 5);
+    CHECK(mesh.faceCount() == static_cast<std::size_t>(std::ranges::distance(mesh.faces())));
+    CHECK(mesh.edgeCount() == static_cast<std::size_t>(std::ranges::distance(mesh.edges())));
+    CHECK(mesh.vertexCount() == static_cast<std::size_t>(std::ranges::distance(mesh.vertices())));
+    checkMeshInvariants(mesh);
+
+    const auto maps = mesh.garbageCollect();
+    CHECK(mesh.faceSlotCount() == 5);
+    CHECK(maps.face.size() == 8);
+    checkMeshInvariants(mesh);
+}
+
+TEST_CASE("deleting thousands of faces one call at a time") {
+    // regression: every call used to reallocate the vertex arrays and properties to their exact new size,
+    // which made one face per call quadratic. Every other face of a 40 x 40 grid goes, leaving many bowties
+    const auto input = sGrid(40);
+    auto mesh = meshOf(input);
+    const auto numbers = mesh.addVertexProperty<Index>("numbers");
+    REQUIRE(numbers.has_value());
+    for (const VertexId v : mesh.vertices()) {
+        mesh.property(*numbers)[v] = v.index();
+    }
+    const auto vertexSlots = mesh.vertexSlotCount();
+    Faces deleted;
+    std::vector<VertexId> splitOrigin;
+    for (Index f = 0; f < input.triangles.size(); f += 2) {
+        const auto result = mesh.deleteFace(FaceId(f));
+        splitOrigin.insert(splitOrigin.end(), result.splitOrigin.begin(), result.splitOrigin.end());
+        deleted.emplace_back(f);
+        if (f % 128 == 0) {
+            REQUIRE(Geom::validate(mesh).has_value());
+        }
+    }
+    REQUIRE(deleted.size() == 1600);
+    checkMeshInvariants(mesh);
+    CHECK(mesh.faceCount() == 1600);
+    CHECK(!splitOrigin.empty());
+    CHECK(mesh.vertexSlotCount() == vertexSlots + splitOrigin.size());
+    // every copy carries its original's value, also when the original was itself a copy
+    const auto values = mesh.property(*numbers);
+    REQUIRE(values.size() == mesh.vertexSlotCount());
+    for (std::size_t k = 0; k < splitOrigin.size(); ++k) {
+        CHECK(values[VertexId(static_cast<Index>(vertexSlots + k))] == values[splitOrigin[k]]);
+        CHECK(mesh.position(VertexId(static_cast<Index>(vertexSlots + k))) == mesh.position(splitOrigin[k]));
+    }
+
+    auto batch = meshOf(input);
+    batch.deleteFaces(deleted);
+    CHECK(sSurface(mesh) == sSurface(batch));
+    CHECK(sSurface(mesh) == sSurface(meshOf(sWithout(input, deleted))));
 }
 
 TEST_CASE("deleting nothing changes nothing") {

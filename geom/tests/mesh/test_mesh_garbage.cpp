@@ -1,5 +1,6 @@
 #include "geom/mesh/Mesh.h"
 #include "geom/mesh/MeshBuild.h"
+#include "geom/mesh/MeshValidate.h"
 #include "geom/mesh/MeshTopology.h"
 #include "mesh/MeshTestUtil.h"
 #include "repair/BrokenMeshes.h"
@@ -40,6 +41,7 @@ std::vector<IdT> sIdentity(std::size_t count) {
 Mesh sSheetWithGarbage() {
     auto mesh = meshOf(TestMeshes::flatSheet());
     mesh.deleteFaces(ids<FaceId>({2, 3}));
+    REQUIRE(Geom::validate(mesh).has_value());
     return mesh;
 }
 
@@ -120,7 +122,9 @@ TEST_CASE("toIndexedMesh of a mesh with garbage gives the compacted faces") {
 TEST_CASE("garbageCollect keeps bowtie copies and drops deleted copies") {
     auto mesh = meshOf(TestMeshes::flatSheet());
     mesh.deleteFace(FaceId(3));
+    REQUIRE(Geom::validate(mesh).has_value());
     mesh.deleteFace(FaceId(2));
+    REQUIRE(Geom::validate(mesh).has_value());
     // the first call gave f2 the copy v9 of v1 and f6 the copy v10 of v5, so f2 = (9, 5, 2) was all that v9,
     // v5 and v2 held: the second call deletes them, and v10 becomes v7
     const auto maps = mesh.garbageCollect();
@@ -150,6 +154,7 @@ TEST_CASE("garbageCollect without garbage returns identity maps and changes noth
 TEST_CASE("garbageCollect after deleting every face keeps only the older isolated vertices") {
     auto mesh = meshOf(BrokenMeshes::tetWithStrayVertex());
     mesh.deleteFaces(mesh.faces() | std::ranges::to<std::vector>());
+    REQUIRE(Geom::validate(mesh).has_value());
     const auto maps = mesh.garbageCollect();
     CHECK(maps.vertex == ids<VertexId>({0, cNone, cNone, cNone, cNone}));
     CHECK(maps.face == ids<FaceId>({cNone, cNone, cNone, cNone}));

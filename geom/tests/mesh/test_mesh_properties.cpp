@@ -1,6 +1,7 @@
 #include "geom/mesh/MeshProperties.h"
 #include "geom/mesh/Mesh.h"
 #include "geom/mesh/MeshBuild.h"
+#include "geom/mesh/MeshValidate.h"
 #include "mesh/MeshTestUtil.h"
 #include "TestMeshes.h"
 
@@ -160,6 +161,7 @@ TEST_CASE("bowtie copies take their original's vertex property values") {
     const auto tag = mesh.addFaceProperty<int>("tag", 3);
     REQUIRE(tag.has_value());
     const auto result = mesh.deleteFace(FaceId(3));
+    REQUIRE(Geom::validate(mesh).has_value());
     REQUIRE(result.splitOrigin.size() == 2);
     const auto values = mesh.property(numbers);
     CHECK(values.size() == 11);
@@ -189,6 +191,7 @@ TEST_CASE("garbageCollect compacts the properties of every kind") {
         mesh.property(*faceIds)[f] = f.index();
     }
     mesh.deleteFaces(std::vector{FaceId(2), FaceId(3)});
+    REQUIRE(Geom::validate(mesh).has_value());
     const auto names = std::pair(mesh.vertexPropertyNames(), mesh.facePropertyNames());
     const auto maps = mesh.garbageCollect();
     CHECK(std::pair(mesh.vertexPropertyNames(), mesh.facePropertyNames()) == names);
@@ -228,6 +231,71 @@ TEST_CASE("removing a property twice, or through an invalid handle, does nothing
     CHECK(mesh.property(*b)[VertexId(3)] == 4);
 }
 
+TEST_CASE("handles that don't refer to a live property of their type are refused in every build") {
+    auto mesh = meshOf(TestMeshes::unitTetrahedron());
+    const auto a = mesh.addVertexProperty<int>("a", 1);
+    const auto b = mesh.addVertexProperty<double>("b", 2.0);
+    REQUIRE((a && b));
+    CHECK(mesh.hasProperty(*a));
+    CHECK(mesh.hasProperty(*b));
+    const Mesh& constMesh = mesh;
+    const auto checkRefused = [&mesh, &constMesh](auto handle) {
+        CHECK(!mesh.hasProperty(handle));
+        CHECK(mesh.property(handle).size() == 0);
+        CHECK(mesh.property(handle).values().empty());
+        CHECK(constMesh.property(handle).size() == 0);
+        mesh.removeProperty(handle);
+    };
+
+    SUBCASE("default-constructed") {
+        checkRefused(Geom::VertexProperty<int>());
+        checkRefused(Geom::EdgeProperty<std::string>());
+    }
+    SUBCASE("removed") {
+        mesh.removeProperty(*a);
+        checkRefused(*a);
+    }
+    SUBCASE("another mesh: a slot this mesh doesn't have") {
+        auto other = meshOf(TestMeshes::unitTetrahedron());
+        REQUIRE(other.addVertexProperty<int>("x").has_value());
+        REQUIRE(other.addVertexProperty<int>("y").has_value());
+        const auto z = other.addVertexProperty<int>("z");
+        REQUIRE(z.has_value());
+        checkRefused(*z);
+    }
+    SUBCASE("another mesh: a column of another type in that slot") {
+        auto other = meshOf(TestMeshes::unitCubeFan());
+        const auto x = other.addVertexProperty<std::string>("x", "eight");
+        REQUIRE(x.has_value());
+        checkRefused(*x);
+        // its own mesh still has it
+        CHECK(other.hasProperty(*x));
+        CHECK(other.property(*x)[VertexId(7)] == "eight");
+    }
+    SUBCASE("the same slot read as another type") {
+        auto other = meshOf(TestMeshes::unitTetrahedron());
+        REQUIRE(other.addVertexProperty<int>("x").has_value());
+        const auto y = other.addVertexProperty<float>("y");
+        REQUIRE(y.has_value());
+        checkRefused(*y);
+    }
+    // the live properties are untouched
+    CHECK(mesh.hasProperty(*b));
+    CHECK(mesh.property(*b)[VertexId(3)] == 2.0);
+    CHECK(mesh.vertexPropertyNames().back() == "b");
+}
+
+TEST_CASE("a handle from another mesh with the same type in its slot reaches this mesh's property") {
+    auto mesh = meshOf(TestMeshes::unitTetrahedron());
+    auto other = meshOf(TestMeshes::unitCubeFan());
+    const auto mine = mesh.addVertexProperty<int>("mine", 4);
+    const auto theirs = other.addVertexProperty<int>("theirs", 8);
+    REQUIRE((mine && theirs));
+    CHECK(mesh.hasProperty(*theirs));
+    CHECK(mesh.property(*theirs).size() == 4);
+    CHECK(mesh.property(*theirs)[VertexId(0)] == 4);
+}
+
 TEST_CASE("garbageCollect after removing a middle property keeps the others and their handles") {
     auto mesh = meshOf(TestMeshes::flatSheet());
     const auto first = sNumberVertices(mesh, "first");
@@ -237,6 +305,7 @@ TEST_CASE("garbageCollect after removing a middle property keeps the others and 
     mesh.property(*last)[VertexId(3)] = "three";
     mesh.removeProperty(*middle);
     mesh.deleteFaces(std::vector{FaceId(2), FaceId(3)});
+    REQUIRE(Geom::validate(mesh).has_value());
     mesh.garbageCollect();
     CHECK(mesh.vertexPropertyNames() == Names{"first", "last"});
     CHECK(mesh.property(first).size() == 8);

@@ -43,7 +43,7 @@ pass. The build and test commands are in [AGENTS.md](AGENTS.md#tests).
 
 - Framework: **doctest**, registered with **CTest**. Each `TEST_CASE` is its own CTest test.
 - Layout: `geom/tests/<folder>/test_<module>.cpp` for the geometry library (`core/`, `indexed/`, `mesh/`,
-  `repair/`, as in `geom/geom/`) and `viewer/tests/test_<module>.cpp` for the GL-free viewer core
+  `repair/`, as in `geom/`) and `viewer/tests/test_<module>.cpp` for the GL-free viewer core
   (`viewer/core/`), mirroring the library modules. Add every new test file to the source list in
   `geom/CMakeLists.txt` or `viewer/CMakeLists.txt`.
 - **Self-contained test data.** Build meshes in code (tetrahedron, cube, icosphere, open grid,

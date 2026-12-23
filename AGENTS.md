@@ -89,7 +89,7 @@ python3 -m http.server --directory build/Web/bin      # then open http://localho
 |---|---|---|
 | `NACAD_BUILD_VIEWER` | ON | Builds the `NACad` executable and its deps (glad, glfw, assimp, stb, imgui, nfd). OFF gives a fast tests-only build without assimp (`nacad_viewer_core` and glm are still built). |
 | `NACAD_BUILD_TESTS` | ON | `enable_testing()`, fetches doctest, builds `nacad_geom_tests` and `nacad_viewer_tests`. |
-| `NACAD_COVERAGE` | OFF | `--coverage -O0 -g` on `nacad_geom`, `nacad_viewer_core` + their tests (GCC/Clang) and a `coverage` target (needs `gcovr`; reports `geom/geom/` and `viewer/core/`). Native only: ignored with a warning in Emscripten builds. |
+| `NACAD_COVERAGE` | OFF | `--coverage -O0 -g` on `nacad_geom`, `nacad_viewer_core` + their tests (GCC/Clang) and a `coverage` target (needs `gcovr`; reports `geom/` without `geom/tests/`, and `viewer/core/`). Native only: ignored with a warning in Emscripten builds. |
 | `NACAD_SANITIZE` | OFF | ASan + UBSan on `nacad_geom`, `nacad_viewer_core` + their tests (GCC/Clang). Not applied to the `NACad` executable. Native only: ignored with a warning in Emscripten builds. |
 
 ### Tests
@@ -140,11 +140,12 @@ run under Node and report their exit code).
 
 A GL-free static library (pure C++23 + Eigen; no OpenGL, GLFW, ImGui or assimp), CMake alias `nacad::geom`.
 The viewer (`NACad`) links it. Sources are grouped by the data structure they work on, in folders under
-`geom/geom/`: `core/` (shared basics), `indexed/` (the `IndexedMesh` triangle soup and tools on it), `mesh/`
-(the half-edge `Mesh`) and `repair/` (the repair pipeline). Each header sits next to its source and is
-included with the `geom/` prefix and its folder, `#include "geom/mesh/Mesh.h"`, which keeps it apart from the
-viewer's own headers (e.g. `core/Camera.h`). Everything is in namespace `Geom`, except the repair pipeline in
-`Geom::Repair`. Folders only organise files; file names stay those of their main type. `nacad_geom` is
+`geom/`: `core/` (shared basics), `indexed/` (the `IndexedMesh` triangle soup and tools on it), `mesh/`
+(the half-edge `Mesh`) and `repair/` (the repair pipeline). Each header sits next to its source. The
+library's include root is the repo root, so a header is included with the `geom/` prefix and its folder,
+`#include "geom/mesh/Mesh.h"`, which keeps it apart from the viewer's own headers (e.g. `core/Camera.h`).
+Everything is in namespace `Geom`, except the repair pipeline in `Geom::Repair`. Folders only organise
+files; file names stay those of their main type. `nacad_geom` is
 compiled with `-ffp-contract=off` (GCC/Clang/Emscripten; MSVC doesn't contract by default), so no fused
 multiply-add changes results between native and wasm builds. Tests mirror the folders: `geom/tests/core/`,
 `indexed/`, `mesh/` and `repair/` (the test target has `geom/tests/` on its include path; `test_main.cpp` only
@@ -161,7 +162,7 @@ shared helpers: `meshOf(input)` (builds or fails the test), `ids<IdT>({...})` an
 breaks `repair()`'s guarantees (bad or repeated indices, 3+ faces on an edge, two faces running an edge the
 same way) and splits the bowtie vertices `repair()` only reports.
 
-### `geom/geom/core/`: shared basics
+### `geom/core/`: shared basics
 
 | File | Role |
 |---|---|
@@ -170,7 +171,7 @@ same way) and splits the bowtie vertices `repair()` only reports.
 | `BoundingBox.h/.cpp` | `BoundingBox` around `Eigen::AlignedBox`: `extend(point / box)`, `isEmpty`, `min`, `max`, `center`, `sizes`, `diagonalLength`; an empty box (the default) returns zero for all of them, never ±DBL_MAX. Free `boundingBox(span<const Vec3>)`. |
 | `DisjointSets.h/.cpp` | Union-find whose set root is always the smallest element, so results don't depend on the order of `unite` calls. |
 
-### `geom/geom/indexed/`: the triangle soup and tools on it
+### `geom/indexed/`: the triangle soup and tools on it
 
 | File | Role |
 |---|---|
@@ -180,7 +181,7 @@ same way) and splits the bowtie vertices `repair()` only reports.
 | `CornerFans.h/.cpp` | `cornerFans(mesh, table)`: a fan id per corner `3 f + k` (the fan's smallest corner); corners at one vertex share a fan when joined across edges with exactly two faces. Used by `findNonManifoldVertices` and `buildMesh`. |
 | `SeamCut.h/.cpp` | `CutSeam {original, copy}` (the faces on one side of a cut edge use `original`, the other side `copy`, at the same positions; one end may be the same in both when only the other end was split) and `SeamCutter`, which keeps the faces per vertex up to date while it splits vertices: `fan(vertex, start, blocked)` (faces reachable around the vertex from the start faces across edges with exactly two faces, never into a blocked face; `blocked` sorted), `splitVertex` (gives that fan a new copy), `cutEdge` (both ends). Per-face stamps and the shorter of the two vertices' face lists keep it linear in the fan size. |
 
-### `geom/geom/mesh/`: the half-edge mesh
+### `geom/mesh/`: the half-edge mesh
 
 | File | Role |
 |---|---|
@@ -198,7 +199,7 @@ local `std::vector`s sized `vertexSlotCount()` (or the other slot counts). Whoev
 with `removeProperty()`; a scoped (RAII) handle that does this automatically is planned for roadmap days 16
 and 18. Hold handles, never pointers or references into the values.
 
-### `geom/geom/repair/`: the repair pipeline (`Geom::Repair`)
+### `geom/repair/`: the repair pipeline (`Geom::Repair`)
 
 | File | Role |
 |---|---|

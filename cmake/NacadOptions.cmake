@@ -68,7 +68,8 @@ if(NACAD_COVERAGE)
             COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR} --output-on-failure
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/coverage
             COMMAND ${GCOVR} -r ${CMAKE_SOURCE_DIR} --object-directory ${CMAKE_BINARY_DIR}
-                    --filter ${CMAKE_SOURCE_DIR}/geom/geom/
+                    --filter ${CMAKE_SOURCE_DIR}/geom/
+                    --exclude ${CMAKE_SOURCE_DIR}/geom/tests/
                     --filter ${CMAKE_SOURCE_DIR}/viewer/core/
                     --html-details ${CMAKE_BINARY_DIR}/coverage/index.html --print-summary
                     # search this build dir only, so other build dirs' stale coverage data can't break it

@@ -2,31 +2,32 @@
 # nacad_geom: GL-free geometry library (C++23 + Eigen)
 # -----------------------------------------------------------
 add_library(nacad_geom STATIC
-    geom/core/BoundingBox.cpp
-    geom/core/DisjointSets.cpp
-    geom/core/Version.cpp
-    geom/indexed/CornerFans.cpp
-    geom/indexed/EdgeTable.cpp
-    geom/indexed/IndexedMesh.cpp
-    geom/indexed/Normals.cpp
-    geom/indexed/SeamCut.cpp
-    geom/mesh/Mesh.cpp
-    geom/mesh/MeshBuild.cpp
-    geom/mesh/MeshIds.cpp
-    geom/mesh/MeshProperties.cpp
-    geom/mesh/MeshTopology.cpp
-    geom/mesh/MeshValidate.cpp
-    geom/repair/CorruptFaces.cpp
-    geom/repair/FaceCleanup.cpp
-    geom/repair/Manifold.cpp
-    geom/repair/Orientation.cpp
-    geom/repair/Repair.cpp
-    geom/repair/Weld.cpp
+    core/BoundingBox.cpp
+    core/DisjointSets.cpp
+    core/Version.cpp
+    indexed/CornerFans.cpp
+    indexed/EdgeTable.cpp
+    indexed/IndexedMesh.cpp
+    indexed/Normals.cpp
+    indexed/SeamCut.cpp
+    mesh/Mesh.cpp
+    mesh/MeshBuild.cpp
+    mesh/MeshIds.cpp
+    mesh/MeshProperties.cpp
+    mesh/MeshTopology.cpp
+    mesh/MeshValidate.cpp
+    repair/CorruptFaces.cpp
+    repair/FaceCleanup.cpp
+    repair/Manifold.cpp
+    repair/Orientation.cpp
+    repair/Repair.cpp
+    repair/Weld.cpp
 )
 add_library(nacad::geom ALIAS nacad_geom)
 
-# headers sit next to their sources and are included with the prefix, e.g. "geom/core/Version.h"
-target_include_directories(nacad_geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# headers sit next to their sources; the include root is the repo root, so they are included with the
+# geom/ prefix, e.g. "geom/core/Version.h"
+target_include_directories(nacad_geom PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(nacad_geom PUBLIC cxx_std_23)
 target_link_libraries(nacad_geom
     PUBLIC Eigen3::Eigen

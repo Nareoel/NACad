@@ -12,7 +12,9 @@ enum class ReadErrorKind {
     UnexpectedToken,  // a different keyword was expected
     InvalidNumber,    // a word that should be a number isn't one, or is out of the double range
     UnexpectedEnd,    // text ends before the data is complete
-    TooManyFaces      // more faces than the ids of the half-edge Mesh allow (fitsMeshIds)
+    TooManyFaces,     // more faces than the ids of the half-edge Mesh allow (fitsMeshIds)
+    InvalidIndex,     // an index that isn't a non-zero integer of at most 64 bits, or a malformed OBJ corner
+    IndexOutOfRange   // an index that refers to no element, or to one beyond the 32-bit Index
 };
 
 // shared by every reader

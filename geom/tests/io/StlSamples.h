@@ -9,18 +9,13 @@
 #include <string_view>
 #include <vector>
 
+#include "io/IoTestUtil.h"
+
 // STL test data built without Geom::writeStl, so a writer bug can't hide a reader bug
 namespace StlSamples {
 
-inline std::span<const std::byte> bytesOf(std::string_view text) { return std::as_bytes(std::span(text)); }
-
-inline std::string textOf(std::span<const std::byte> bytes) {
-    std::string text;
-    for (const std::byte byte : bytes) {
-        text.push_back(static_cast<char>(byte));
-    }
-    return text;
-}
+using IoTestUtil::bytesOf;
+using IoTestUtil::textOf;
 
 using Float3 = std::array<float, 3>;
 

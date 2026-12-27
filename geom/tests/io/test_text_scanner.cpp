@@ -1,15 +1,16 @@
 #include "geom/io/TextScanner.h"
-#include "io/StlSamples.h"
+#include "io/IoTestUtil.h"
 
 #include <doctest/doctest.h>
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-using StlSamples::bytesOf;
+using IoTestUtil::bytesOf;
 
 namespace {
 
@@ -27,6 +28,33 @@ std::vector<Word> sWords(std::string_view text) {
         words.push_back({std::string(word), scanner.offset(), scanner.line()});
     }
     return words;
+}
+
+struct Statement {
+    std::string text;
+    std::size_t offset{0};
+    std::size_t line{0};
+    bool operator==(const Statement&) const = default;
+};
+
+std::vector<Statement> sStatements(std::string_view text) {
+    Geom::TextScanner scanner(bytesOf(text));
+    std::vector<Statement> statements;
+    for (auto line = scanner.nextLine(); line; line = scanner.nextLine()) {
+        CHECK(scanner.offset() == line->offset);
+        CHECK(scanner.line() == line->line);
+        statements.push_back({std::string(line->text), line->offset, line->line});
+    }
+    return statements;
+}
+
+std::vector<std::string> sLineWords(std::string_view text) {
+    Geom::LineWords words(text);
+    std::vector<std::string> result;
+    for (auto word = words.next(); !word.empty(); word = words.next()) {
+        result.emplace_back(word);
+    }
+    return result;
 }
 
 }  // namespace
@@ -197,4 +225,113 @@ TEST_CASE("parseFloat32 accepts nan and inf and rejects what parseScalar rejects
         CAPTURE(word);
         CHECK_FALSE(Geom::parseFloat32(word).has_value());
     }
+}
+
+// --- line mode ---
+
+TEST_CASE("TextScanner::nextLine returns statements without line breaks and skips blank lines") {
+    CHECK(sStatements("v 1 2 3\nf 1 2 3") == std::vector<Statement>{{"v 1 2 3", 0, 1}, {"f 1 2 3", 8, 2}});
+    CHECK(sStatements("a\r\n\r\n  \t\n\tb c \r\n") ==
+          std::vector<Statement>{{"a\r", 0, 1}, {"\tb c \r", 9, 4}});
+    CHECK(sStatements("").empty());
+    CHECK(sStatements("\n \n\t").empty());
+}
+
+TEST_CASE("TextScanner::nextLine cuts comments anywhere on the line") {
+    CHECK(sStatements("# header\nv 1 2 3 # corner\n  # indented\nx#y\n#") ==
+          std::vector<Statement>{{"v 1 2 3 ", 9, 2}, {"x", 39, 4}});
+}
+
+TEST_CASE("TextScanner::nextLine joins lines continued with a backslash") {
+    CHECK(sStatements("f 1 2 \\\n 3 4\nv 0") ==
+          std::vector<Statement>{{"f 1 2   3 4", 0, 1}, {"v 0", 13, 3}});
+    // trailing spaces and CR after the backslash, several continued lines, a word split by it
+    CHECK(sStatements("a\\  \r\nb\\\nc\\\r\nd\ne") ==
+          std::vector<Statement>{{"a b c d", 0, 1}, {"e", 15, 5}});
+    // a backslash in a comment doesn't continue; one before a comment does
+    CHECK(sStatements("a # \\\nb \\ # c\nd\n") == std::vector<Statement>{{"a ", 0, 1}, {"b  d", 6, 2}});
+    // a backslash on the last line just ends the statement; a statement of only continuations is blank
+    CHECK(sStatements("a \\") == std::vector<Statement>{{"a ", 0, 1}});
+    CHECK(sStatements("\\\n\\\n\nb") == std::vector<Statement>{{"b", 5, 4}});
+    // a backslash that isn't last stays
+    CHECK(sStatements("a\\b \\ c\n") == std::vector<Statement>{{"a\\b \\ c", 0, 1}});
+}
+
+TEST_CASE("TextScanner::nextLine reports the end of the text through offset()") {
+    Geom::TextScanner scanner(bytesOf("v 1\n\n"));
+    REQUIRE(scanner.nextLine().has_value());
+    CHECK_FALSE(scanner.nextLine().has_value());
+    CHECK(scanner.offset() == 5);
+    CHECK_FALSE(scanner.nextLine().has_value());
+}
+
+TEST_CASE("TextScanner::locate finds words of plain and joined statements") {
+    constexpr std::string_view cText = "skip\nab cd\nef \\\r\n gh\\\n  ij # x\n";
+    Geom::TextScanner scanner(bytesOf(cText));
+    REQUIRE(scanner.nextLine().has_value());
+    auto line = scanner.nextLine();
+    REQUIRE(line.has_value());
+    Geom::LineWords plain(line->text);
+    CHECK(scanner.locate(plain.next()) == Geom::TextLocation{5, 2});
+    CHECK(scanner.locate(plain.next()) == Geom::TextLocation{8, 2});
+    CHECK(scanner.locate(plain.next()) == Geom::TextLocation{10, 2});
+
+    line = scanner.nextLine();
+    REQUIRE(line.has_value());
+    CHECK(line->text == "ef   gh   ij ");
+    CHECK(line->offset == 11);
+    CHECK(line->line == 3);
+    Geom::LineWords joined(line->text);
+    CHECK(scanner.locate(joined.next()) == Geom::TextLocation{11, 3});
+    CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find("gh"), 4});
+    CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find("ij"), 5});
+    // the end of the statement is the end of its last line's data, before the comment
+    CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find('#'), 5});
+    CHECK_FALSE(scanner.nextLine().has_value());
+}
+
+TEST_CASE("TextScanner::locate finds words on the first, middle and last of many joined lines") {
+    constexpr std::size_t cLines = 300;
+    std::string text = "x\n";
+    std::vector<std::size_t> offsets;
+    for (std::size_t i = 0; i < cLines; ++i) {
+        offsets.push_back(text.size());
+        text += "w" + std::to_string(i) + (i + 1 < cLines ? " \\\n" : "\n");
+    }
+    Geom::TextScanner scanner(bytesOf(text));
+    REQUIRE(scanner.nextLine().has_value());
+    const auto line = scanner.nextLine();
+    REQUIRE(line.has_value());
+    Geom::LineWords words(line->text);
+    for (std::size_t i = 0; i < cLines; ++i) {
+        CAPTURE(i);
+        const std::string_view word = words.next();
+        CHECK(word == "w" + std::to_string(i));
+        CHECK(scanner.locate(word) == Geom::TextLocation{offsets[i], i + 2});
+    }
+    CHECK(scanner.locate(words.next()) == Geom::TextLocation{text.size() - 1, cLines + 1});
+}
+
+TEST_CASE("LineWords splits a statement at whitespace and gives the trimmed rest") {
+    CHECK(sLineWords(" a\tbb  c\r") == std::vector<std::string>{"a", "bb", "c"});
+    CHECK(sLineWords("").empty());
+    CHECK(sLineWords(" \t ").empty());
+
+    Geom::LineWords words("usemtl  My  Material \t\r");
+    CHECK_FALSE(words.atEnd());
+    CHECK(words.next() == "usemtl");
+    CHECK(words.rest() == "My  Material");
+    CHECK(words.atEnd());
+    CHECK(words.next().empty());
+    CHECK(words.rest().empty());
+
+    constexpr std::string_view cText = "name   ";
+    Geom::LineWords trailing(cText);
+    CHECK(trailing.next() == "name");
+    CHECK(trailing.atEnd());
+    // at the end both point at the end of the text
+    const std::string_view end = trailing.rest();
+    CHECK(end.empty());
+    CHECK(end.data() == cText.data() + cText.size());
+    CHECK(trailing.next().data() == cText.data() + cText.size());
 }

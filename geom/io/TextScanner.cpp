@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 #include <system_error>
 
 namespace Geom {
@@ -10,6 +11,18 @@ namespace {
 
 char sToLowerAscii(char character) {
     return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character;
+}
+
+bool sIsBlank(std::string_view text) { return std::ranges::all_of(text, isAsciiSpace); }
+
+// whether the line ends with a backslash before trailing whitespace; if so, `line` loses it and what follows
+bool sCutContinuation(std::string_view& line) {
+    const auto last = std::ranges::find_if_not(line.rbegin(), line.rend(), isAsciiSpace);
+    if (last == line.rend() || *last != '\\') {
+        return false;
+    }
+    line = line.substr(0, static_cast<std::size_t>(line.rend() - last) - 1);
+    return true;
 }
 
 }  // namespace
@@ -50,6 +63,85 @@ void TextScanner::skipLine() {
         ++positionLine_;
     }
 }
+
+std::string_view TextScanner::takePhysicalLine_() {
+    const std::size_t start = position_;
+    const std::size_t end = std::min(text_.find('\n', start), text_.size());
+    position_ = end < text_.size() ? end + 1 : end;
+    if (end < text_.size()) {
+        ++positionLine_;
+    }
+    std::string_view line = text_.substr(start, end - start);
+    return line.substr(0, std::min(line.find('#'), line.size()));
+}
+
+std::optional<TextLine> TextScanner::nextLine() {
+    while (position_ < text_.size()) {
+        const std::size_t start = position_;
+        const std::size_t startLine = positionLine_;
+        std::string_view line = takePhysicalLine_();
+        pieces_.clear();
+        if (sCutContinuation(line)) {
+            joined_.assign(line);
+            pieces_.push_back({0, start, startLine});
+            bool continued = true;
+            while (continued && position_ < text_.size()) {
+                joined_.push_back(' ');
+                const Piece piece{joined_.size(), position_, positionLine_};
+                std::string_view next = takePhysicalLine_();
+                continued = sCutContinuation(next);
+                joined_.append(next);
+                pieces_.push_back(piece);
+            }
+            line = joined_;
+        }
+        if (!sIsBlank(line)) {
+            offset_ = start;
+            line_ = startLine;
+            return TextLine{line, start, startLine};
+        }
+    }
+    offset_ = text_.size();
+    return std::nullopt;
+}
+
+TextLocation TextScanner::locate(std::string_view part) const {
+    if (pieces_.empty()) {
+        // a view into text_, all on the statement's line
+        return {static_cast<std::size_t>(part.data() - text_.data()), line_};
+    }
+    const auto joinedOffset = static_cast<std::size_t>(part.data() - joined_.data());
+    // pieces_ is sorted by joinedOffset and its first piece starts at 0, so the piece holding `part` is the
+    // one before the first that starts after it
+    const auto after = std::ranges::upper_bound(pieces_, joinedOffset, {}, &Piece::joinedOffset);
+    const Piece& piece = *std::prev(after);
+    return {piece.offset + (joinedOffset - piece.joinedOffset), piece.line};
+}
+
+std::string_view LineWords::next() {
+    while (position_ < text_.size() && isAsciiSpace(text_[position_])) {
+        ++position_;
+    }
+    const std::size_t start = position_;
+    while (position_ < text_.size() && !isAsciiSpace(text_[position_])) {
+        ++position_;
+    }
+    return text_.substr(start, position_ - start);
+}
+
+std::string_view LineWords::rest() {
+    while (position_ < text_.size() && isAsciiSpace(text_[position_])) {
+        ++position_;
+    }
+    std::string_view rest = text_.substr(position_);
+    while (!rest.empty() && isAsciiSpace(rest.back())) {
+        rest.remove_suffix(1);
+    }
+    position_ = text_.size();
+    return rest.empty() ? text_.substr(text_.size()) : rest;
+}
+
+bool LineWords::atEnd() const { return sIsBlank(text_.substr(position_)); }
 
 bool isAsciiSpace(char character) {
     return character == ' ' || character == '\t' || character == '\r' || character == '\n' ||

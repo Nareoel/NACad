@@ -3,11 +3,27 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "geom/core/Types.h"
 
 namespace Geom {
+
+// one statement of a line-based format (OBJ, MTL)
+struct TextLine {
+    std::string_view text;  // without line break and comment; continued lines joined
+    std::size_t offset{0};  // byte offset where its first physical line starts
+    std::size_t line{0};    // 1-based line where it starts
+};
+
+// where a part of a statement is in the bytes
+struct TextLocation {
+    std::size_t offset{0};
+    std::size_t line{0};
+    bool operator==(const TextLocation&) const = default;
+};
 
 // splits text into words at ASCII whitespace (space, \t, \r, \n, \v, \f), so LF, CRLF and any spacing work,
 // and keeps the byte offset and the 1-based line (counted at \n) of the last word for error messages. The
@@ -21,17 +37,58 @@ class TextScanner {
     // skips the rest of the current line, line break included, e.g. the name after an STL "solid"
     void skipLine();
 
+    // line mode for line-based formats: the next statement that holds more than whitespace, or std::nullopt
+    // at the end. A '#' ends the data of its physical line (also after data). A backslash as the last
+    // non-whitespace character before that continues the statement on the next physical line: the backslash
+    // becomes a space and the lines are joined (into a buffer owned by the scanner, valid until the next
+    // call; an uncontinued statement is a view into the bytes). A backslash on the last line just ends it.
+    // offset() and line() then give the statement's start.
+    std::optional<TextLine> nextLine();
+    // the offset and line of `part`, a view into the text of the last statement returned by nextLine() (an
+    // empty view at its end included); exact also inside joined lines
+    TextLocation locate(std::string_view part) const;
+
     // where the last word starts; at the end of the text the text size
     std::size_t offset() const { return offset_; }
     // the line of the last word; at the end of the text the line of the last word or skipped line content
     std::size_t line() const { return line_; }
 
    private:
+    // a physical line of a joined statement: where it starts in joined_ and in the text
+    struct Piece {
+        std::size_t joinedOffset{0};
+        std::size_t offset{0};
+        std::size_t line{0};
+    };
+
+    // the next physical line without its line break and comment; moves position_ past the line break
+    std::string_view takePhysicalLine_();
+
     std::string_view text_;
     std::size_t position_{0};
     std::size_t positionLine_{1};  // the line of position_
     std::size_t offset_{0};
     std::size_t line_{1};
+    std::string joined_;
+    std::vector<Piece> pieces_;  // empty when the last statement is a view into text_
+};
+
+// the words of one statement, split at ASCII whitespace
+class LineWords {
+   public:
+    explicit LineWords(std::string_view text) : text_(text) {}
+
+    // the next word, or an empty view at the end of the text (pointing at its end)
+    std::string_view next();
+    // the rest of the text without leading and trailing whitespace (inner whitespace kept), e.g. a name with
+    // spaces; consumes it. An empty view at the end of the text when nothing is left
+    std::string_view rest();
+    // whether only whitespace is left
+    bool atEnd() const;
+
+   private:
+    std::string_view text_;
+    std::size_t position_{0};
 };
 
 bool isAsciiSpace(char character);

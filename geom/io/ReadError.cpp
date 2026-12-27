@@ -22,6 +22,10 @@ std::string_view sKindText(ReadErrorKind kind) {
             return "unexpected end";
         case ReadErrorKind::TooManyFaces:
             return "too many faces";
+        case ReadErrorKind::InvalidIndex:
+            return "invalid index";
+        case ReadErrorKind::IndexOutOfRange:
+            return "index out of range";
     }
     return "unknown read error";
 }

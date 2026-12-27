@@ -14,6 +14,9 @@ TEST_CASE("describe names the kind and the line for text or the byte offset for 
     CHECK(Geom::describe(ReadError{ReadErrorKind::UnexpectedEnd, 120, 9}) == "unexpected end at line 9");
     CHECK(Geom::describe(ReadError{ReadErrorKind::TooManyFaces, 80}) == "too many faces at byte 80");
     CHECK(Geom::describe(ReadError{ReadErrorKind::TooManyFaces, 80, 2}) == "too many faces at line 2");
+    CHECK(Geom::describe(ReadError{ReadErrorKind::InvalidIndex, 30, 4}) == "invalid index at line 4");
+    CHECK(Geom::describe(ReadError{ReadErrorKind::IndexOutOfRange, 44, 12}) ==
+          "index out of range at line 12");
     CHECK(Geom::describe(ReadError{static_cast<ReadErrorKind>(99), 5}) == "unknown read error at byte 5");
 }
 

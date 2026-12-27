@@ -13,7 +13,7 @@ namespace Geom {
 
 // one statement of a line-based format (OBJ, MTL)
 struct TextLine {
-    std::string_view text;  // without line break and comment; continued lines joined
+    std::string_view text;  // without line break; continued lines joined
     std::size_t offset{0};  // byte offset where its first physical line starts
     std::size_t line{0};    // 1-based line where it starts
 };
@@ -29,8 +29,9 @@ struct TextLocation {
 inline constexpr std::string_view cUtf8Bom = "\xEF\xBB\xBF";
 
 // splits text into words at ASCII whitespace (space, \t, \r, \n, \v, \f), so LF, CRLF and any spacing work,
-// and keeps the byte offset and the 1-based line (counted at \n) of the last word for error messages. The
-// bytes must outlive the scanner and the words it returns.
+// and keeps the byte offset and the 1-based line (counted at \n) of the last word for error messages. Lines
+// end at \n only: a lone CR (old Mac line ends) is whitespace inside a line, not a line break. The bytes must
+// outlive the scanner and the words it returns.
 class TextScanner {
    public:
     // a UTF-8 BOM in the first three bytes is skipped (in both modes); offsets still count it
@@ -40,13 +41,18 @@ class TextScanner {
     std::string_view next();
     // skips the rest of the current line, line break included, e.g. the name after an STL "solid"
     void skipLine();
+    // whether only whitespace and control bytes (below 0x20, and 0x7F, e.g. Ctrl-Z or NUL padding) are left
+    bool onlyControlLeft() const;
 
     // line mode for line-based formats: the next statement that holds more than whitespace, or std::nullopt
-    // at the end. A '#' ends the data of its physical line (also after data). A backslash as the last
-    // non-whitespace character before that continues the statement on the next physical line: the backslash
-    // becomes a space and the lines are joined (into a buffer owned by the scanner, valid until the next
-    // call; an uncontinued statement is a view into the bytes). A backslash on the last line just ends it.
-    // offset() and line() then give the statement's start.
+    // at the end. A physical line whose first non-whitespace character is '#' is a whole-line comment and
+    // skipped; it never continues, even when it ends with a backslash. A '#' later on a line is text: the
+    // readers decide (LineWords::next() stops at a word starting with '#', rest() keeps it). A backslash as
+    // the last non-whitespace character of a line continues the statement on the next physical line, whatever
+    // that line holds ('#' included): the backslash becomes a space and the lines are joined (into a buffer
+    // owned by the scanner, valid until the next call; an uncontinued statement is a view into the bytes). A
+    // backslash on the last line just ends it. No statement returned starts with '#' (one joined after blank
+    // continued lines is skipped too). offset() and line() then give the statement's start.
     std::optional<TextLine> nextLine();
     // the offset and line of `part`, a view into the text of the last statement returned by nextLine() (an
     // empty view at its end included); exact also inside joined lines
@@ -77,17 +83,20 @@ class TextScanner {
     std::vector<Piece> pieces_;  // empty when the last statement is a view into text_
 };
 
-// the words of one statement, split at ASCII whitespace
+// the words of one statement, split at ASCII whitespace. A word starting with '#' begins a trailing comment
+// for next() and atEnd(), so number data ends there ("v 1 2 3 # note"), while rest() keeps it for names and
+// paths ("usemtl Material #1"); a '#' inside a word ("3#x") is part of the word
 class LineWords {
    public:
     explicit LineWords(std::string_view text) : text_(text) {}
 
-    // the next word, or an empty view at the end of the text (pointing at its end)
+    // the next word, or an empty view at the end of the text (pointing at its end) or at a trailing comment
+    // (pointing at its '#', which isn't consumed)
     std::string_view next();
-    // the rest of the text without leading and trailing whitespace (inner whitespace kept), e.g. a name with
-    // spaces; consumes it. An empty view at the end of the text when nothing is left
+    // the rest of the text without leading and trailing whitespace (inner whitespace and any '#' kept), e.g.
+    // a name with spaces; consumes it. An empty view at the end of the text when nothing is left
     std::string_view rest();
-    // whether only whitespace is left
+    // whether only whitespace, or a trailing comment, is left
     bool atEnd() const;
 
    private:

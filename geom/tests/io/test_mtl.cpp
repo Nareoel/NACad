@@ -61,7 +61,8 @@ ReadError sErrorAt(ReadErrorKind kind, std::string_view text, std::string_view w
     return sErrorAtOffset(kind, text, offset);
 }
 
-// the expected error at the end of the first statement after `from`: its line break or comment
+// the expected error at the end of the data of the first statement after `from`: its line break or a '#'
+// (in these tests only a trailing comment)
 ReadError sErrorAtEnd(ReadErrorKind kind, std::string_view text, std::size_t from = 0) {
     const std::size_t end = std::min(text.find_first_of("#\n", from), text.size());
     return sErrorAtOffset(kind, text, end);
@@ -211,13 +212,16 @@ TEST_CASE("readMtl reads the options sample: CRLF, upper case, comments, a conti
 }
 
 TEST_CASE("readMtl keeps materials in file order with names as written") {
-    const auto materials = sRead("newmtl b\nnewmtl  Two  words \t\nnewmtl a\nnewmtl A\nnewmtl x#y\n");
+    const auto materials = sRead(
+        "newmtl b\nnewmtl  Two  words \t\nnewmtl a\nnewmtl A\nnewmtl x#y\nnewmtl Material #1\n"
+        "newmtl Material #2\n  # comment\nnewmtl #3\n");
     std::vector<std::string> names;
     for (const ObjMaterial& material : materials) {
         names.push_back(material.name);
     }
-    // names are case-sensitive; '#' starts a comment
-    CHECK(names == std::vector<std::string>{"b", "Two  words", "a", "A", "x"});
+    // names are case-sensitive and keep '#'
+    CHECK(names ==
+          std::vector<std::string>{"b", "Two  words", "a", "A", "x#y", "Material #1", "Material #2", "#3"});
 }
 
 TEST_CASE("readMtl reads each colour key from one number as grey or from three numbers") {
@@ -252,9 +256,10 @@ TEST_CASE("readMtl reads Ns, d, Tr and illum") {
     CHECK(sMaterial("illum 7\n").illumination == 7);
     CHECK(sMaterial("ILLUM +2\n").illumination == 2);
     CHECK(sMaterial("illum -1\n").illumination == -1);
-    const ObjMaterial upper = sMaterial("NS 1\nD 0.5\nTR 0\n");
+    const ObjMaterial upper = sMaterial("NS 1\nTR 0\n");
     CHECK(upper.shininess == 1);
     CHECK(upper.opacity == 1);
+    CHECK(sMaterial("D 0.5\n").opacity == 0.5);
     // "-halo" before the factor of d is dropped
     CHECK(sMaterial("d -halo 0.5\n").opacity == 0.5);
     CHECK(sMaterial("d -HALO 0\n").opacity == 0);
@@ -263,9 +268,21 @@ TEST_CASE("readMtl reads Ns, d, Tr and illum") {
     CHECK(sMaterial("Tr 1.5\n").opacity == -0.5);
 }
 
-TEST_CASE("readMtl lets the later of d and Tr set the opacity") {
-    CHECK(sMaterial("d 0.2\nTr 0.6\n").opacity == doctest::Approx(0.4).epsilon(1e-15));
+TEST_CASE("readMtl lets d win over Tr in either order") {
+    CHECK(sMaterial("d 0.2\nTr 0.6\n").opacity == 0.2);
     CHECK(sMaterial("Tr 0.6\nd 0.2\n").opacity == 0.2);
+    CHECK(sMaterial("d 0.2\nTr 0.6\nd 0.3\nTr 0\n").opacity == 0.3);
+    // without d the later Tr wins
+    CHECK(sMaterial("Tr 0.2\nTr 0.6\n").opacity == doctest::Approx(0.4).epsilon(1e-15));
+    // a d in an earlier block, also a dropped one of a repeated name, doesn't count
+    const auto materials = sRead("newmtl a\nd 0.5\nnewmtl b\nTr 0.25\nnewmtl a\nd 0.1\nnewmtl c\nTr 0.5\n");
+    REQUIRE(materials.size() == 3);
+    CHECK(materials[0].opacity == 0.5);
+    CHECK(materials[1].opacity == 0.75);
+    CHECK(materials[2].opacity == 0.5);
+    // the Tr after d is still checked
+    constexpr std::string_view cBad = "newmtl m\nd 0.5\nTr x\n";
+    CHECK(sError(cBad) == sErrorAt(ReadErrorKind::InvalidNumber, cBad, "x"));
 }
 
 TEST_CASE("readMtl reads each map key into its map") {
@@ -302,6 +319,10 @@ TEST_CASE("readMtl keeps the path as written: spaces, backslashes and absolute p
              {"map_Kd /home/someone/wood.png", "/home/someone/wood.png"},
              {"map_Kd ../shared/wood.PNG\r", "../shared/wood.PNG"},
              {"map_Kd -bm 1 x-y.png", "x-y.png"},
+             {"map_Kd tex#1.png", "tex#1.png"},
+             {"map_Kd my tex #2.png # not a comment", "my tex #2.png # not a comment"},
+             {"map_Kd -clamp on #d.png", "#d.png"},
+             {"map_Kd -o 1 # d.png", "# d.png"},
          }) {
         CAPTURE(line);
         CHECK(sMaterial(std::string(line) + "\n").diffuseMap.path == path);
@@ -408,9 +429,33 @@ TEST_CASE("readMtl reads continued lines and comments") {
     ObjMaterial expected{.name = "joined name"};
     expected.diffuse = Vec3(0.1, 0.2, 0.3);
     expected.bumpMap = sMap("n.png", {.bumpMultiplier = 0.5});
-    sCheckMaterial(sReadOne("# start\nnewmtl joined\\\nname # c\nKd 0.1 \\\n\t0.2 \\\n 0.3\n"
-                            "bump -bm \\\n 0.5 \\\n n.png\n"),
+    sCheckMaterial(sReadOne("# start \\\nnewmtl joined\\\nname\nKd 0.1 \\\n\t0.2 \\\n 0.3 # c\n"
+                            "  # indented\nbump -bm \\\n 0.5 \\\n n.png\n"),
                    expected);
+}
+
+TEST_CASE("readMtl ends number data at a word starting with '#'") {
+    const ObjMaterial material = sMaterial(
+        "Kd 1 1 1 # red\nKa 0.5 #grey\nKs 0.25 \\\n# joined comment\nNs 10 # c\nd 0.5 # c\nTr 0 # c\n"
+        "illum 2 #c\nmap_Kd -bm 2 # a.png\nmap_Ks -o 1 2 # s.png\n");
+    CHECK(material.diffuse == Vec3(1, 1, 1));
+    CHECK(material.ambient == Vec3(0.5, 0.5, 0.5));
+    CHECK(material.specular == Vec3(0.25, 0.25, 0.25));
+    CHECK(material.shininess == 10);
+    CHECK(material.opacity == 0.5);
+    CHECK(material.illumination == 2);
+    sCheckMap(material.diffuseMap, sMap("# a.png", {.bumpMultiplier = 2}));
+    sCheckMap(material.specularMap, sMap("# s.png", {.offset = Vec3(1, 2, 0)}));
+    // a value cut short by the comment fails at its '#', also on a continued line
+    for (const std::string_view body : {"Kd 1 1 # 1", "Ns # 1", "illum \\\n # 2", "map_Kd -bm # 2 a.png",
+                                        "map_Kd -mm 1 #2 a.png", "d -halo # 0.5"}) {
+        CAPTURE(body);
+        const std::string text = "newmtl m\n" + std::string(body) + "\n";
+        CHECK(sError(text) == sErrorAt(ReadErrorKind::UnexpectedEnd, text, "#"));
+    }
+    // a '#' inside a word is part of it
+    constexpr std::string_view cGlued = "newmtl m\nKd 1 1 1#red\n";
+    CHECK(sError(cGlued) == sErrorAt(ReadErrorKind::InvalidNumber, cGlued, "1#red"));
 }
 
 TEST_CASE("readMtl skips a UTF-8 BOM at the start of the text") {
@@ -433,8 +478,7 @@ TEST_CASE("readMtl reports a known key before the first newmtl at the key") {
 }
 
 TEST_CASE("readMtl reports newmtl without a name at the end of the statement") {
-    for (const std::string_view text :
-         {"newmtl\n", "newmtl   \r\n", "newmtl # name\n", "NEWMTL", "newmtl a\nnewmtl\t\n"}) {
+    for (const std::string_view text : {"newmtl\n", "newmtl   \r\n", "NEWMTL", "newmtl a\nnewmtl\t\n"}) {
         CAPTURE(text);
         const std::size_t from = text.rfind("ewmtl");
         CHECK(sError(text) == sErrorAtEnd(ReadErrorKind::UnexpectedEnd, text, from));
@@ -462,9 +506,9 @@ TEST_CASE("readMtl reports words that aren't numbers") {
         const std::string text = "newmtl m\n" + std::string(body) + "\n";
         CHECK(sError(text) == sErrorAt(ReadErrorKind::InvalidNumber, text, word));
     }
-    // '#' starts a comment, so "1.#QNAN" is "1." and the colour has one number left over
+    // a '#' inside a word is part of it
     constexpr std::string_view cHash = "newmtl m\nKd 0 1.#QNAN 0\n";
-    CHECK(sError(cHash) == sErrorAt(ReadErrorKind::UnexpectedEnd, cHash, "#"));
+    CHECK(sError(cHash) == sErrorAt(ReadErrorKind::InvalidNumber, cHash, "1.#QNAN"));
 }
 
 TEST_CASE("readMtl reports illum values that aren't an int") {
@@ -502,7 +546,7 @@ TEST_CASE("readMtl reports a missing value at the end of the statement") {
                                         "map_Kd -boost",
                                         "map_Kd -texres",
                                         "map_Kd -blendu",
-                                        "map_Kd -clamp on # d.png"}) {
+                                        "map_Kd -clamp # on d.png"}) {
         CAPTURE(body);
         const std::string text = "newmtl m\n" + std::string(body) + "\nKd 1\n";
         CHECK(sError(text) == sErrorAtEnd(ReadErrorKind::UnexpectedEnd, text, 9));

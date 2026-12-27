@@ -20,8 +20,8 @@ std::string_view sKindText(ReadErrorKind kind) {
             return "invalid number";
         case ReadErrorKind::UnexpectedEnd:
             return "unexpected end";
-        case ReadErrorKind::TooManyFaces:
-            return "too many faces";
+        case ReadErrorKind::TooManyElements:
+            return "too many elements";
         case ReadErrorKind::InvalidIndex:
             return "invalid index";
         case ReadErrorKind::IndexOutOfRange:

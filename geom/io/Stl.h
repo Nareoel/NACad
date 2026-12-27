@@ -22,8 +22,10 @@ StlFormat detectStlFormat(std::span<const std::byte> bytes);
 // 3 f + 2, in file order, so Repair::repair() welds them. Stored normals and binary attributes are skipped,
 // NaN/infinite coordinates are kept. Binary must be exactly 84 + 50 n bytes. ASCII keywords may have any
 // case, several solid blocks are appended, the facet normal's three words aren't parsed, and the text must
-// end with endsolid. ASCII coordinates are read as float32 (parseFloat32()) as the format defines, so both
-// formats give the same mesh for the same data.
+// end with endsolid and its name line; after the last one only whitespace and control bytes (below 0x20, and
+// 0x7F, e.g. Ctrl-Z or NUL padding) may follow. The solid name is the rest of the "solid" line, so a whole
+// ASCII STL on one line isn't supported. ASCII coordinates are read as float32 (parseFloat32()) as the format
+// defines, so both formats give the same mesh for the same data.
 std::expected<IndexedMesh, ReadError> readStl(std::span<const std::byte> bytes);
 
 // the mesh as STL: the corners of every face written out (soup) as float32, with each face's normal from the

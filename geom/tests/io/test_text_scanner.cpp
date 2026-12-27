@@ -237,9 +237,13 @@ TEST_CASE("TextScanner::nextLine returns statements without line breaks and skip
     CHECK(sStatements("\n \n\t").empty());
 }
 
-TEST_CASE("TextScanner::nextLine cuts comments anywhere on the line") {
-    CHECK(sStatements("# header\nv 1 2 3 # corner\n  # indented\nx#y\n#") ==
-          std::vector<Statement>{{"v 1 2 3 ", 9, 2}, {"x", 39, 4}});
+TEST_CASE("TextScanner::nextLine skips whole-line comments and keeps a later '#'") {
+    CHECK(sStatements("# header\nv 1 2 3 # corner\n  # indented\nx#y\n\t# tab\r\n#") ==
+          std::vector<Statement>{{"v 1 2 3 # corner", 9, 2}, {"x#y", 39, 4}});
+    CHECK(sStatements("usemtl Material #1\nusemtl Material #2\n") ==
+          std::vector<Statement>{{"usemtl Material #1", 0, 1}, {"usemtl Material #2", 19, 2}});
+    CHECK(sStatements("#").empty());
+    CHECK(sStatements("\xEF\xBB\xBF# a\n  #b\r\nv") == std::vector<Statement>{{"v", 13, 3}});
 }
 
 TEST_CASE("TextScanner::nextLine joins lines continued with a backslash") {
@@ -248,8 +252,15 @@ TEST_CASE("TextScanner::nextLine joins lines continued with a backslash") {
     // trailing spaces and CR after the backslash, several continued lines, a word split by it
     CHECK(sStatements("a\\  \r\nb\\\nc\\\r\nd\ne") ==
           std::vector<Statement>{{"a b c d", 0, 1}, {"e", 15, 5}});
-    // a backslash in a comment doesn't continue; one before a comment does
-    CHECK(sStatements("a # \\\nb \\ # c\nd\n") == std::vector<Statement>{{"a ", 0, 1}, {"b  d", 6, 2}});
+    // a backslash after a later '#' continues; one before a '#' isn't last, so it stays
+    CHECK(sStatements("a # \\\nb \\ # c\nd\n") ==
+          std::vector<Statement>{{"a #  b \\ # c", 0, 1}, {"d", 14, 3}});
+    // a whole-line comment never continues, also when indented
+    CHECK(sStatements("# c \\\nv 1\n  # c\\\nw") == std::vector<Statement>{{"v 1", 6, 2}, {"w", 17, 4}});
+    // a continued line is text even when it starts with '#'
+    CHECK(sStatements("v 1 \\\n# note\nw") == std::vector<Statement>{{"v 1  # note", 0, 1}, {"w", 13, 3}});
+    // a statement that starts with '#' only after blank continued lines is a comment too
+    CHECK(sStatements("\\\n# x \\\nv 1\nw") == std::vector<Statement>{{"w", 12, 4}});
     // a backslash on the last line just ends the statement; a statement of only continuations is blank
     CHECK(sStatements("a \\") == std::vector<Statement>{{"a ", 0, 1}});
     CHECK(sStatements("\\\n\\\n\nb") == std::vector<Statement>{{"b", 5, 4}});
@@ -278,15 +289,18 @@ TEST_CASE("TextScanner::locate finds words of plain and joined statements") {
 
     line = scanner.nextLine();
     REQUIRE(line.has_value());
-    CHECK(line->text == "ef   gh   ij ");
+    CHECK(line->text == "ef   gh   ij # x");
     CHECK(line->offset == 11);
     CHECK(line->line == 3);
     Geom::LineWords joined(line->text);
     CHECK(scanner.locate(joined.next()) == Geom::TextLocation{11, 3});
     CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find("gh"), 4});
     CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find("ij"), 5});
-    // the end of the statement is the end of its last line's data, before the comment
+    // the data ends at the trailing comment, which rest() still returns
     CHECK(scanner.locate(joined.next()) == Geom::TextLocation{cText.find('#'), 5});
+    const std::string_view comment = joined.rest();
+    CHECK(comment == "# x");
+    CHECK(scanner.locate(comment) == Geom::TextLocation{cText.find('#'), 5});
     CHECK_FALSE(scanner.nextLine().has_value());
 }
 
@@ -334,6 +348,59 @@ TEST_CASE("LineWords splits a statement at whitespace and gives the trimmed rest
     CHECK(end.empty());
     CHECK(end.data() == cText.data() + cText.size());
     CHECK(trailing.next().data() == cText.data() + cText.size());
+}
+
+TEST_CASE("LineWords::next stops at a word starting with '#', rest() keeps it") {
+    CHECK(sLineWords("v 1 2 3 # note") == std::vector<std::string>{"v", "1", "2", "3"});
+    CHECK(sLineWords("f 1 2 3 #x y") == std::vector<std::string>{"f", "1", "2", "3"});
+    CHECK(sLineWords("# all").empty());
+    // a '#' inside a word belongs to it
+    CHECK(sLineWords("a 3#x b#") == std::vector<std::string>{"a", "3#x", "b#"});
+
+    constexpr std::string_view cText = "Kd 1 \t#c d ";
+    Geom::LineWords words(cText);
+    CHECK(words.next() == "Kd");
+    CHECK(words.next() == "1");
+    CHECK(words.atEnd());
+    // the comment isn't consumed: next() keeps pointing at it
+    const std::string_view end = words.next();
+    CHECK(end.empty());
+    CHECK(end.data() == cText.data() + cText.find('#'));
+    CHECK(words.next().data() == end.data());
+    CHECK(words.rest() == "#c d");
+    CHECK(words.atEnd());
+
+    Geom::LineWords name("usemtl  Material #1 ");
+    CHECK(name.next() == "usemtl");
+    CHECK_FALSE(name.atEnd());
+    CHECK(name.rest() == "Material #1");
+    Geom::LineWords hashName("usemtl #1");
+    CHECK(hashName.next() == "usemtl");
+    CHECK(hashName.atEnd());
+    CHECK(hashName.rest() == "#1");
+}
+
+TEST_CASE("TextScanner::onlyControlLeft accepts whitespace and control bytes only") {
+    for (const std::string_view text :
+         {std::string_view(""), std::string_view(" \r\n\t"), std::string_view("\x1A"),
+          std::string_view("\0\0\0", 3), std::string_view("\n\x1A\0 \x7F\x01\x1F", 7)}) {
+        CAPTURE(text);
+        const Geom::TextScanner scanner(bytesOf(text));
+        CHECK(scanner.onlyControlLeft());
+    }
+    for (const std::string_view text : {"\x1A"
+                                        "a",
+                                        " !", "\x80", "\xFF"}) {
+        CAPTURE(text);
+        const Geom::TextScanner scanner(bytesOf(text));
+        CHECK_FALSE(scanner.onlyControlLeft());
+    }
+    // it looks at what is left after the last word
+    Geom::TextScanner scanner(bytesOf("endsolid x\n\x1A"));
+    CHECK_FALSE(scanner.onlyControlLeft());
+    CHECK(scanner.next() == "endsolid");
+    scanner.skipLine();
+    CHECK(scanner.onlyControlLeft());
 }
 
 // --- UTF-8 byte order mark ---

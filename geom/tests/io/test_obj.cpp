@@ -336,8 +336,38 @@ f 1 2 3
 }
 
 TEST_CASE("readObj stores each mtllib line as one name, as written") {
-    const ObjData data = sRead("mtllib first.mtl\nMTLLIB  my materials.mtl  \nmtllib first.mtl # again\n");
-    CHECK(data.materialLibraries == std::vector<std::string>{"first.mtl", "my materials.mtl", "first.mtl"});
+    const ObjData data =
+        sRead("mtllib first.mtl\nMTLLIB  my materials.mtl  \nmtllib first.mtl\nmtllib a#b.mtl\n");
+    CHECK(data.materialLibraries ==
+          std::vector<std::string>{"first.mtl", "my materials.mtl", "first.mtl", "a#b.mtl"});
+}
+
+TEST_CASE("readObj keeps '#' in names and ends number data at a word starting with '#'") {
+    const ObjData data = sRead(R"(# header \
+v 0 0 0 # first
+v 1 0 0 #second
+v 0 1 0
+vt 0.5 1 # uv
+vn 0 0 1 #up
+mtllib a#b.mtl # not a comment
+usemtl Material #1
+f 1/1/1 2/1/1 3/1/1 #x
+usemtl Material #2
+f 1 2 3 # c
+  # indented comment
+usemtl #3
+f 1 \
+  2 3 # joined
+usemtl Material #1
+f 1 2 3
+)");
+    CHECK(data.mesh.positions == std::vector<Vec3>{Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)});
+    CHECK(data.texCoords == std::vector<Vec2>{Vec2(0.5, 1)});
+    CHECK(data.normals == std::vector<Vec3>{Vec3(0, 0, 1)});
+    CHECK(data.mesh.triangles.size() == 4);
+    CHECK(data.materialNames == std::vector<std::string>{"Material #1", "Material #2", "#3"});
+    CHECK(data.faceMaterials == std::vector<Index>{0, 1, 2, 0});
+    CHECK(data.materialLibraries == std::vector<std::string>{"a#b.mtl # not a comment"});
 }
 
 TEST_CASE("readObj skips every directive it doesn't read, whatever follows") {
@@ -421,9 +451,22 @@ TEST_CASE("readObj reports words that aren't numbers") {
     CHECK(sError(cTexCoordW) == sErrorAt(ReadErrorKind::InvalidNumber, cTexCoordW, "w"));
     constexpr std::string_view cNormal = "vn 0 1,5 0\n";
     CHECK(sError(cNormal) == sErrorAt(ReadErrorKind::InvalidNumber, cNormal, "1,5"));
-    // '#' starts a comment, so "1.#QNAN" is "1." and the line is short
+    // a '#' inside a word is part of it
     constexpr std::string_view cHash = "vn 0 1.#QNAN 0\n";
-    CHECK(sError(cHash) == sErrorAt(ReadErrorKind::UnexpectedEnd, cHash, "#"));
+    CHECK(sError(cHash) == sErrorAt(ReadErrorKind::InvalidNumber, cHash, "1.#QNAN"));
+    constexpr std::string_view cGlued = "v 1 2 3#note\n";
+    CHECK(sError(cGlued) == sErrorAt(ReadErrorKind::InvalidNumber, cGlued, "3#note"));
+    constexpr std::string_view cGluedIndex = "v 0 0 0\nf 1 1 1#x\n";
+    CHECK(sError(cGluedIndex) == sErrorAt(ReadErrorKind::InvalidIndex, cGluedIndex, "1#x"));
+}
+
+TEST_CASE("readObj reports data cut short by a trailing comment at its '#'") {
+    for (const std::string_view text :
+         {"v 1 2 #3\n", "v 0 0 0\nf 1 1 # 1\n", "vt # 1\n", "v 0 0 0\nf 1 \\\n 1 # c\n",
+          "\xEF\xBB\xBFv 1 2 # c", "# a\n  # b\nvn 0 \\\n# 1 2\n"}) {
+        CAPTURE(text);
+        CHECK(sError(text) == sErrorAt(ReadErrorKind::UnexpectedEnd, text, "#"));
+    }
 }
 
 TEST_CASE("readObj reports extra words after vt and vn") {
@@ -513,9 +556,9 @@ TEST_CASE("readObj reports an index beyond the 32-bit Index range at once") {
 
 TEST_CASE("readObj reports usemtl and mtllib without a name") {
     for (const std::string_view text :
-         {"usemtl\n", "usemtl   \n", "usemtl # name\n", "mtllib\n", "mtllib \t"}) {
+         {"usemtl\n", "usemtl   \n", "usemtl \t\r\n", "mtllib\n", "mtllib \t"}) {
         CAPTURE(text);
-        const std::size_t end = std::min(text.find_first_of("#\n"), text.size());
+        const std::size_t end = std::min(text.find('\n'), text.size());
         CHECK(sError(text) == sErrorAtOffset(ReadErrorKind::UnexpectedEnd, text, end));
     }
 }
@@ -683,6 +726,19 @@ TEST_CASE("writeObj writes NaN as nan, which reads back as a NaN") {
     CHECK(std::isnan(back.texCoords[0].x()));
 }
 
+TEST_CASE("writeObj writes names with '#', which read back the same") {
+    ObjData data = sPlain(TestMeshes::unitTetrahedron());
+    data.materialNames = {"Material #1", "#2", "a # b"};
+    data.faceMaterials = {0, 1, 0, 2};
+    data.materialLibraries = {"a#b.mtl", "#lib.mtl"};
+    const auto bytes = Geom::writeObj(data);
+    REQUIRE(bytes.has_value());
+    const std::string text = textOf(*bytes);
+    CHECK(text.find("\nusemtl Material #1\n") != std::string::npos);
+    CHECK(text.find("\nmtllib #lib.mtl\n") != std::string::npos);
+    sCheckRoundTrip(data);
+}
+
 TEST_CASE("writeObj keeps the order of material names no face uses, or uses later") {
     ObjData data = sPlain(TestMeshes::unitTetrahedron());
     data.materialNames = {"zero", "one", "two", "three", "four"};
@@ -722,13 +778,14 @@ TEST_CASE("writeObj refuses data it couldn't read back the same") {
     // a face without a material after one with a material
     CHECK(refused([](ObjData& d) { d.faceMaterials[1] = cNone; }));
     CHECK(refused([](ObjData& d) { d.materialNames[1] = "Fur"; }));
-    for (const std::string_view name : {"", " lead", "trail ", "trail\t", "two\nlines", "a#b", "end\\"}) {
+    for (const std::string_view name : {"", " lead", "trail ", "trail\t", "two\nlines", "end\\"}) {
         CAPTURE(name);
         CHECK(refused([&](ObjData& d) { d.materialNames[1] = std::string(name); }));
         CHECK(refused([&](ObjData& d) { d.materialLibraries.emplace_back(name); }));
     }
-    // inner spaces, tabs and backslashes are fine
+    // inner spaces, tabs, backslashes and '#' are fine
     CHECK_FALSE(refused([](ObjData& d) { d.materialNames[1] = "a \t b\\c"; }));
+    CHECK_FALSE(refused([](ObjData& d) { d.materialNames[1] = "#1"; }));
     // faces without a material at the start are fine
     CHECK_FALSE(refused([](ObjData& d) { d.faceMaterials[0] = cNone; }));
     CHECK_FALSE(refused([](ObjData& d) { d.faceMaterials = {cNone, cNone, cNone}; }));

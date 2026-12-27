@@ -179,7 +179,7 @@ class ObjReader {
             }
         }
         if (!fitsMeshIds(data_.mesh.positions.size() + 1, data_.mesh.triangles.size())) {
-            return error_(ReadErrorKind::TooManyFaces, scanner_.locate(words.next()));
+            return error_(ReadErrorKind::TooManyElements, scanner_.locate(words.next()));
         }
         data_.mesh.positions.push_back(*position);
         return std::nullopt;
@@ -231,7 +231,7 @@ class ObjReader {
         }
         // more names than lines a 32-bit Index can count
         if (data_.materialNames.size() >= cInvalidIndex) {
-            return error_(ReadErrorKind::TooManyFaces, name);
+            return error_(ReadErrorKind::TooManyElements, name);
         }
         currentMaterial_ = static_cast<Index>(data_.materialNames.size());
         data_.materialNames.emplace_back(name);
@@ -295,7 +295,7 @@ class ObjReader {
         const std::size_t triangleCount = corners_.size() - 2;
         if (triangleCount > std::numeric_limits<std::size_t>::max() - data_.mesh.triangles.size() ||
             !fitsMeshIds(data_.mesh.positions.size(), data_.mesh.triangles.size() + triangleCount)) {
-            return error_(ReadErrorKind::TooManyFaces, scanner_.locate(word));
+            return error_(ReadErrorKind::TooManyElements, scanner_.locate(word));
         }
         const Corner& first = corners_.front();
         for (std::size_t k = 1; k + 1 < corners_.size(); ++k) {
@@ -350,10 +350,11 @@ void sAppendLine(std::vector<std::byte>& out, std::string_view directive,
     sAppendText(out, "\n");
 }
 
-// a name readObj() reads back as it is: the rest of a usemtl or mtllib line, trimmed, before any comment
+// a name readObj() reads back as it is: the rest of a usemtl or mtllib line, trimmed ('#' included, as the
+// line starts with the directive)
 bool sIsWritableName(std::string_view name) {
     return !name.empty() && !isAsciiSpace(name.front()) && !isAsciiSpace(name.back()) &&
-           name.back() != '\\' && name.find_first_of("\n#") == std::string_view::npos;
+           name.back() != '\\' && name.find('\n') == std::string_view::npos;
 }
 
 bool sValidCorners(const std::vector<std::array<Index, 3>>& corners, std::size_t faceCount,

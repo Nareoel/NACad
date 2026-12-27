@@ -15,6 +15,12 @@ char sToLowerAscii(char character) {
 
 bool sIsBlank(std::string_view text) { return std::ranges::all_of(text, isAsciiSpace); }
 
+// whether the first non-whitespace character is '#'
+bool sIsComment(std::string_view text) {
+    const auto first = std::ranges::find_if_not(text, isAsciiSpace);
+    return first != text.end() && *first == '#';
+}
+
 // whether the line ends with a backslash before trailing whitespace; if so, `line` loses it and what follows
 bool sCutContinuation(std::string_view& line) {
     const auto last = std::ranges::find_if_not(line.rbegin(), line.rend(), isAsciiSpace);
@@ -65,6 +71,13 @@ void TextScanner::skipLine() {
     }
 }
 
+bool TextScanner::onlyControlLeft() const {
+    return std::ranges::all_of(text_.substr(position_), [](char character) {
+        const auto byte = static_cast<unsigned char>(character);
+        return byte <= 0x20 || byte == 0x7F;
+    });
+}
+
 std::string_view TextScanner::takePhysicalLine_() {
     const std::size_t start = position_;
     const std::size_t end = std::min(text_.find('\n', start), text_.size());
@@ -72,8 +85,7 @@ std::string_view TextScanner::takePhysicalLine_() {
     if (end < text_.size()) {
         ++positionLine_;
     }
-    std::string_view line = text_.substr(start, end - start);
-    return line.substr(0, std::min(line.find('#'), line.size()));
+    return text_.substr(start, end - start);
 }
 
 std::optional<TextLine> TextScanner::nextLine() {
@@ -82,6 +94,10 @@ std::optional<TextLine> TextScanner::nextLine() {
         const std::size_t startLine = positionLine_;
         std::string_view line = takePhysicalLine_();
         pieces_.clear();
+        // a whole-line comment ends at its line break, even after a backslash
+        if (sIsComment(line)) {
+            continue;
+        }
         if (sCutContinuation(line)) {
             joined_.assign(line);
             pieces_.push_back({0, start, startLine});
@@ -96,7 +112,8 @@ std::optional<TextLine> TextScanner::nextLine() {
             }
             line = joined_;
         }
-        if (!sIsBlank(line)) {
+        // a joined statement can only start with '#' after blank continued lines
+        if (!sIsBlank(line) && !sIsComment(line)) {
             offset_ = start;
             line_ = startLine;
             return TextLine{line, start, startLine};
@@ -124,6 +141,10 @@ std::string_view LineWords::next() {
         ++position_;
     }
     const std::size_t start = position_;
+    // a trailing comment: position_ stays on the '#', so rest() still returns it
+    if (start < text_.size() && text_[start] == '#') {
+        return text_.substr(start, 0);
+    }
     while (position_ < text_.size() && !isAsciiSpace(text_[position_])) {
         ++position_;
     }
@@ -142,7 +163,10 @@ std::string_view LineWords::rest() {
     return rest.empty() ? text_.substr(text_.size()) : rest;
 }
 
-bool LineWords::atEnd() const { return sIsBlank(text_.substr(position_)); }
+bool LineWords::atEnd() const {
+    const std::string_view left = text_.substr(position_);
+    return sIsBlank(left) || sIsComment(left);
+}
 
 bool isAsciiSpace(char character) {
     return character == ' ' || character == '\t' || character == '\r' || character == '\n' ||

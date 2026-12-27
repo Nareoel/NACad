@@ -136,12 +136,16 @@ class MtlReader {
                 return readColour_(words, material.*(key->colour));
             case KeyKind::Shininess:
                 return readSingleScalar_(words, material.shininess);
-            case KeyKind::Opacity:
-                return readOpacity_(words, material.opacity);
+            case KeyKind::Opacity: {
+                const auto failure = readOpacity_(words, material.opacity);
+                hasOpacity_ = hasOpacity_ || !failure;
+                return failure;
+            }
             case KeyKind::Transparency: {
                 Scalar transparency{0};
                 const auto failure = readSingleScalar_(words, transparency);
-                if (!failure) {
+                // d wins over Tr in either order
+                if (!failure && !hasOpacity_) {
                     material.opacity = 1 - transparency;
                 }
                 return failure;
@@ -159,6 +163,7 @@ class MtlReader {
         if (name.empty()) {
             return error_(ReadErrorKind::UnexpectedEnd, name);
         }
+        hasOpacity_ = false;
         if (names_.contains(name)) {
             discarded_ = ObjMaterial{};
             current_ = &discarded_;
@@ -370,6 +375,7 @@ class MtlReader {
     std::set<std::string, std::less<>> names_;  // std::less<> finds a string_view
     ObjMaterial* current_{nullptr};             // null before the first newmtl
     ObjMaterial discarded_;                     // the block of a repeated name
+    bool hasOpacity_{false};                    // whether the current block has a d line so far
 };
 
 }  // namespace

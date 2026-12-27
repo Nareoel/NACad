@@ -35,7 +35,7 @@ struct ObjMaterial {
     Vec3 specular{0, 0, 0};     // Ks
     Vec3 emission{0, 0, 0};     // Ke
     Scalar shininess{0};        // Ns
-    Scalar opacity{1};          // d, or 1 - Tr
+    Scalar opacity{1};          // d, or 1 - Tr when the block has no d
     int illumination{0};        // illum
     TextureMap ambientMap{};    // map_Ka
     TextureMap diffuseMap{};    // map_Kd
@@ -51,16 +51,18 @@ struct ObjMaterial {
 // reads MTL text into its materials in file order. Keys in any case: newmtl, Ka, Kd, Ks, Ke, Ns, d, Tr,
 // illum, map_Ka, map_Kd, map_Ks, map_Ke, map_Ns, map_d, map_Bump and bump; every other line (Ni, disp, decal,
 // refl, PBR keys such as Pr, Pm or norm, unknown words) is skipped, also before the first newmtl. newmtl
-// takes the rest of the line as the name; a repeated name keeps the first material (the later block is still
-// read and checked, then dropped). Colours take 1 number (grey) or 3; the "spectral" and "xyz" forms are
-// skipped (the value doesn't change). Ns, d and Tr take one number (d may have "-halo" before it, which is
-// dropped; Tr sets opacity = 1 - Tr; when both d and Tr appear, the later line wins), illum one integer. A
-// map line takes options, then the rest of the line as the path (inner spaces, backslashes and absolute paths
-// kept). Its options (names and on/off, channel and type values in any case) with their value counts:
-// -blendu, -blendv, -clamp and -cc on|off, -boost, -texres and -bm one number, -mm two numbers, -o, -s and -t
-// one to three numbers (following words are taken while they are numbers), -imfchan r|g|b|m|l|z, -type sphere
-// or cube_top|bottom|front|back|left|right. A later line of the same key replaces the earlier value. Comments
-// (#), backslash continuations and a leading UTF-8 BOM follow TextScanner; an empty file, or one without
+// takes the rest of the line as the name, '#' included ("newmtl Material #1"); a repeated name keeps the
+// first material (the later block is still read and checked, then dropped). Colours take 1 number (grey) or
+// 3; the "spectral" and "xyz" forms are skipped (the value doesn't change). Ns, d and Tr take one number (d
+// may have "-halo" before it, which is dropped; Tr sets opacity = 1 - Tr only while the block has no d line,
+// so d wins in either order), illum one integer. A map line takes options, then the rest of the line as the
+// path (inner spaces, backslashes, absolute paths and '#' kept, "map_Kd tex#1.png"). Its options (names and
+// on/off, channel and type values in any case) with their value counts: -blendu, -blendv, -clamp and -cc
+// on|off, -boost, -texres and -bm one number, -mm two numbers, -o, -s and -t one to three numbers (following
+// words are taken while they are numbers), -imfchan r|g|b|m|l|z, -type sphere or
+// cube_top|bottom|front|back|left|right. A later line of the same key replaces the earlier value. Whole-line
+// comments, backslash continuations and a leading UTF-8 BOM follow TextScanner; in colours, Ns, d, Tr, illum
+// and option values a word starting with '#' ends the data ("Kd 1 1 1 # red"). An empty file, or one without
 // data, gives no materials. Errors, each at its exact offset and line: a known key before the first newmtl,
 // extra words after a value, an unknown option, a bad on/off, channel or type word -> UnexpectedToken; a
 // missing name, value or path -> UnexpectedEnd; a word that isn't a number (for illum: an int) ->

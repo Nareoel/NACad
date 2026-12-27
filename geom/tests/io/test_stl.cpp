@@ -296,6 +296,42 @@ endsolid wrong name is not compared
     CHECK(mesh.triangles == std::vector<Geom::Triangle>{{0, 1, 2}, {3, 4, 5}, {6, 7, 8}});
 }
 
+TEST_CASE("readStl ignores control bytes after the last ASCII endsolid") {
+    const std::string triangle(StlSamples::cAsciiTriangle);
+    REQUIRE(triangle.ends_with('\n'));
+    for (const std::string_view tail :
+         {std::string_view("\x1A"), std::string_view("\0\0\0\0", 4),
+          std::string_view("\r\n\x1A\0 \t\x7F\0", 8), std::string_view("\x01\x1F\n\n")}) {
+        CAPTURE(tail);
+        sCheckSame(sRead(triangle + std::string(tail)), sUnitTriangleMesh());
+    }
+    // also right after the name of endsolid, on its line
+    sCheckSame(sRead(triangle.substr(0, triangle.size() - 1) + "\x1A"), sUnitTriangleMesh());
+    // another block after the padding isn't the last endsolid's tail
+    const std::string padded = triangle + "\x1A\nsolid x\nendsolid x\n";
+    CHECK(sError(padded) == sErrorAt(ReadErrorKind::UnexpectedToken, padded, "\x1A"));
+}
+
+TEST_CASE("readStl reports printable text after the last ASCII endsolid") {
+    const std::string triangle(StlSamples::cAsciiTriangle);
+    for (const std::string_view tail : {std::string_view("junk"), std::string_view("\x1A\x1Ajunk\n"),
+                                        std::string_view("\0 \x80", 3), std::string_view("\n\n~")}) {
+        CAPTURE(tail);
+        const std::string text = triangle + std::string(tail);
+        // the error is at the first word after the endsolid line, control bytes included
+        const std::size_t word = text.find_first_not_of(" \t\r\n", triangle.size());
+        const auto line = static_cast<std::size_t>(std::ranges::count(text.substr(0, word), '\n')) + 1;
+        CHECK(sError(text) == Geom::ReadError{ReadErrorKind::UnexpectedToken, word, line});
+    }
+}
+
+TEST_CASE("readStl doesn't support a whole ASCII STL on one line: the solid name takes the line") {
+    constexpr std::string_view cText =
+        "solid x facet normal 0 0 1 outer loop vertex 0 0 0 vertex 1 0 0 vertex 0 1 0 endloop endfacet "
+        "endsolid x";
+    CHECK(sError(cText) == Geom::ReadError{ReadErrorKind::UnexpectedEnd, cText.size(), 1});
+}
+
 TEST_CASE("readStl reads an ASCII solid without facets as an empty mesh") {
     for (const std::string_view text :
          {"solid name\nendsolid name\n", "solid\nendsolid", "solid x\nENDSOLID"}) {

@@ -39,15 +39,17 @@ struct ObjData {
 // later and are checked at the end of the file, except one above 4294967295 (0-based >= cInvalidIndex),
 // which fails at once. A polygon of n >= 3 corners becomes the fan (c0, ck, ck+1), k = 1 .. n - 2, with
 // every corner's vt and vn; repeated corners are kept (repair() drops what degenerates). usemtl takes the
-// rest of the line as the material name, mtllib the rest of the line as one library name (a backslash at the
-// end of a line always continues it, even after another one: "usemtl a\\" before a blank line or the end of
-// the text gives the name "a\", before data it joins that data into the name; writeObj() refuses names that
-// end in a backslash). Comments (#), backslash continuations and a leading UTF-8 BOM follow TextScanner. An
+// rest of the line as the material name, mtllib the rest of the line as one library name, '#' included
+// ("usemtl Material #1", "mtllib a#b.mtl"); a backslash at the end of a line always continues it, even after
+// another one: "usemtl a\\" before a blank line or the end of the text gives the name "a\", before data it
+// joins that data into the name; writeObj() refuses names that end in a backslash. Whole-line comments,
+// backslash continuations and a leading UTF-8 BOM follow TextScanner; in v, vt, vn and f a word starting with
+// '#' ends the data ("v 1 2 3 # note"), while a '#' inside a word ("3#x") makes it a bad number or corner. An
 // empty file, or one without data, gives an empty ObjData. Errors: a missing number, corner or name ->
 // UnexpectedEnd, a bad number -> InvalidNumber, extra words after vt or vn -> UnexpectedToken, a malformed
 // corner or index -> InvalidIndex, an index that refers to nothing -> IndexOutOfRange (errors found while
 // reading come first; forward references are checked after the last line), more than fitsMeshIds() allows
-// -> TooManyFaces.
+// (or more material names than an Index counts) -> TooManyElements.
 std::expected<ObjData, ReadError> readObj(std::span<const std::byte> bytes);
 
 // OBJ text with LF line ends: "# NACad", the mtllib lines, every v, vt and vn (unused ones too), then the
@@ -58,7 +60,8 @@ std::expected<ObjData, ReadError> readObj(std::span<const std::byte> bytes);
 // order (before the face that needs a later one, or at the end), so materialNames round-trip too.
 // std::nullopt for data that can't be written and read back the same: an out-of-range index, corner or face
 // arrays of the wrong length, a face without a material after one with a material, a duplicate material name,
-// or a name that is empty, has leading or trailing whitespace, a line break or '#', or ends with a backslash.
+// or a name that is empty, has leading or trailing whitespace or a line break, or ends with a backslash ('#'
+// is fine: the line starts with usemtl or mtllib, so readObj() keeps it in the name).
 std::optional<std::vector<std::byte>> writeObj(const ObjData& data);
 
 // the mesh as OBJ: the header, v lines and f lines only; std::nullopt for an out-of-range index

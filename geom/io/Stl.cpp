@@ -80,7 +80,7 @@ std::expected<IndexedMesh, ReadError> sReadBinary(std::span<const std::byte> byt
             ReadError{ReadErrorKind::TrailingData, static_cast<std::size_t>(expectedSize)});
     }
     if (!sFitsSoup(faceCount)) {
-        return std::unexpected(ReadError{ReadErrorKind::TooManyFaces, cHeaderSize});
+        return std::unexpected(ReadError{ReadErrorKind::TooManyElements, cHeaderSize});
     }
     IndexedMesh mesh;
     // the bytes for every face exist, so this is bounded by the buffer size
@@ -111,7 +111,7 @@ class AsciiReader {
 
     std::expected<IndexedMesh, ReadError> read() {
         std::string_view word = scanner_.next();
-        do {
+        while (true) {
             if (!equalsIgnoringCase(word, "solid")) {
                 return std::unexpected(error_(ReadErrorKind::UnexpectedToken));
             }
@@ -120,9 +120,12 @@ class AsciiReader {
                 return std::unexpected(*failure);
             }
             scanner_.skipLine();
+            // some writers pad the file with Ctrl-Z (0x1A) or NUL bytes
+            if (scanner_.onlyControlLeft()) {
+                return std::move(mesh_);
+            }
             word = scanner_.next();
-        } while (!word.empty());
-        return std::move(mesh_);
+        }
     }
 
    private:
@@ -201,7 +204,7 @@ class AsciiReader {
             return failure;
         }
         if (!sFitsSoup(mesh_.triangles.size() + 1)) {
-            return error_(ReadErrorKind::TooManyFaces);
+            return error_(ReadErrorKind::TooManyElements);
         }
         const auto first = static_cast<Index>(mesh_.positions.size());
         mesh_.positions.insert(mesh_.positions.end(), corners.begin(), corners.end());

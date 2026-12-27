@@ -632,6 +632,25 @@ endsolid
     CHECK(sError(tooLarge) == Geom::ReadError{ReadErrorKind::InvalidNumber, cText.find("1e39"), 4});
 }
 
+TEST_CASE("readStl reads an ASCII file that starts with a UTF-8 BOM") {
+    const std::string text = "\xEF\xBB\xBF" + std::string(StlSamples::cAsciiTriangle);
+    CHECK(Geom::detectStlFormat(bytesOf(text)) == StlFormat::Ascii);
+    CHECK(Geom::detectStlFormat(bytesOf("\xEF\xBB\xBF \n SOLID x")) == StlFormat::Ascii);
+    sCheckSame(sRead(text), sUnitTriangleMesh());
+    // offsets count the BOM
+    constexpr std::string_view cBad = "\xEF\xBB\xBFsolid t\n  bogus\n";
+    CHECK(sError(cBad) == Geom::ReadError{ReadErrorKind::UnexpectedToken, 13, 2});
+}
+
+TEST_CASE("readStl treats a BOM alone, after the start or in part as data") {
+    // three bytes that don't start with solid: binary, too short
+    CHECK(Geom::detectStlFormat(bytesOf("\xEF\xBB\xBF")) == StlFormat::Binary);
+    CHECK(sError(std::string_view("\xEF\xBB\xBF")) == Geom::ReadError{ReadErrorKind::Truncated, 3});
+    CHECK(Geom::detectStlFormat(bytesOf("\xEF\xBB"
+                                        "solid x")) == StlFormat::Binary);
+    CHECK(Geom::detectStlFormat(bytesOf(" \xEF\xBB\xBFsolid x")) == StlFormat::Binary);
+}
+
 // --- pipeline ---
 
 TEST_CASE("a binary cube soup goes through repair and buildMesh into the closed cube") {

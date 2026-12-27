@@ -335,3 +335,49 @@ TEST_CASE("LineWords splits a statement at whitespace and gives the trimmed rest
     CHECK(end.data() == cText.data() + cText.size());
     CHECK(trailing.next().data() == cText.data() + cText.size());
 }
+
+// --- UTF-8 byte order mark ---
+
+TEST_CASE("TextScanner skips a UTF-8 BOM at the start in word mode, and offsets still count it") {
+    CHECK(sWords("\xEF\xBB\xBFsolid x\ny") == std::vector<Word>{{"solid", 3, 1}, {"x", 9, 1}, {"y", 11, 2}});
+    Geom::TextScanner bomOnly(bytesOf("\xEF\xBB\xBF"));
+    CHECK(bomOnly.next().empty());
+    CHECK(bomOnly.offset() == 3);
+    CHECK(bomOnly.line() == 1);
+    // elsewhere, or only part of it, it is data
+    CHECK(sWords("a \xEF\xBB\xBF"
+                 "b") == std::vector<Word>{{"a", 0, 1},
+                                           {"\xEF\xBB\xBF"
+                                            "b",
+                                            2, 1}});
+    CHECK(sWords("\xEF\xBB"
+                 "a") == std::vector<Word>{{"\xEF\xBB"
+                                            "a",
+                                            0, 1}});
+    CHECK(sWords("\xBB\xBF"
+                 "a") == std::vector<Word>{{"\xBB\xBF"
+                                            "a",
+                                            0, 1}});
+}
+
+TEST_CASE("TextScanner skips a UTF-8 BOM at the start in line mode, and offsets still count it") {
+    CHECK(sStatements("\xEF\xBB\xBFv 1\nf") == std::vector<Statement>{{"v 1", 3, 1}, {"f", 7, 2}});
+    CHECK(sStatements("\xEF\xBB\xBF").empty());
+    CHECK(sStatements("\xEF\xBB\xBF\n\nx") == std::vector<Statement>{{"x", 5, 3}});
+    CHECK(sStatements("a\n\xEF\xBB\xBF"
+                      "b") == std::vector<Statement>{{"a", 0, 1},
+                                                     {"\xEF\xBB\xBF"
+                                                      "b",
+                                                      2, 2}});
+    CHECK(sStatements("\xEF\xBB"
+                      "a") == std::vector<Statement>{{"\xEF\xBB"
+                                                      "a",
+                                                      0, 1}});
+
+    Geom::TextScanner scanner(bytesOf("\xEF\xBB\xBFusemtl  x"));
+    const auto line = scanner.nextLine();
+    REQUIRE(line.has_value());
+    Geom::LineWords words(line->text);
+    CHECK(scanner.locate(words.next()) == Geom::TextLocation{3, 1});
+    CHECK(scanner.locate(words.next()) == Geom::TextLocation{11, 1});
+}

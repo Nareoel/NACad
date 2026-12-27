@@ -37,17 +37,17 @@ struct ObjData {
 // vn exactly 3. A face corner is v, v/vt, v//vn or v/vt/vn (the forms may mix within a face); indices are
 // 1-based, negative ones count back from the latest entry so far, positive ones may refer to entries defined
 // later and are checked at the end of the file, except one above 4294967295 (0-based >= cInvalidIndex),
-// which fails at once. A polygon of n >= 3 corners becomes the fan (c0, ck, ck+1),
-// k = 1 .. n - 2, with every corner's vt and vn; repeated corners are kept (repair() drops what degenerates).
-// usemtl takes the rest of the line as the material name, mtllib the rest of the line as one library name
-// (a backslash at the end of a line always continues it, even after another one: "usemtl a\\" before a blank
-// line or the end of the text gives the name "a\", before data it joins that data into the name; writeObj()
-// refuses names that end in a backslash).
-// Comments (#) and backslash continuations follow TextScanner::nextLine(). An empty file, or one without
-// data, gives an empty ObjData. Errors: a missing number, corner or name -> UnexpectedEnd, a bad number ->
-// InvalidNumber, extra words after vt or vn -> UnexpectedToken, a malformed corner or index ->
-// InvalidIndex, an index that refers to nothing -> IndexOutOfRange (errors found while reading come first;
-// forward references are checked after the last line), more than fitsMeshIds() allows -> TooManyFaces.
+// which fails at once. A polygon of n >= 3 corners becomes the fan (c0, ck, ck+1), k = 1 .. n - 2, with
+// every corner's vt and vn; repeated corners are kept (repair() drops what degenerates). usemtl takes the
+// rest of the line as the material name, mtllib the rest of the line as one library name (a backslash at the
+// end of a line always continues it, even after another one: "usemtl a\\" before a blank line or the end of
+// the text gives the name "a\", before data it joins that data into the name; writeObj() refuses names that
+// end in a backslash). Comments (#), backslash continuations and a leading UTF-8 BOM follow TextScanner. An
+// empty file, or one without data, gives an empty ObjData. Errors: a missing number, corner or name ->
+// UnexpectedEnd, a bad number -> InvalidNumber, extra words after vt or vn -> UnexpectedToken, a malformed
+// corner or index -> InvalidIndex, an index that refers to nothing -> IndexOutOfRange (errors found while
+// reading come first; forward references are checked after the last line), more than fitsMeshIds() allows
+// -> TooManyFaces.
 std::expected<ObjData, ReadError> readObj(std::span<const std::byte> bytes);
 
 // OBJ text with LF line ends: "# NACad", the mtllib lines, every v, vt and vn (unused ones too), then the

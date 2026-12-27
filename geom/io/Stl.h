@@ -14,8 +14,8 @@ namespace Geom {
 enum class StlFormat { Ascii, Binary };
 
 // Binary when the size is exactly 84 + 50 n (n = the face count at byte 80), even if the header starts with
-// "solid"; otherwise Ascii when the text starts with "solid" (any case) after whitespace; otherwise Binary,
-// which readStl() then reports as Truncated or TrailingData
+// "solid"; otherwise Ascii when the text starts with "solid" (any case) after an optional UTF-8 BOM and
+// whitespace; otherwise Binary, which readStl() then reports as Truncated or TrailingData
 StlFormat detectStlFormat(std::span<const std::byte> bytes);
 
 // reads binary or ASCII STL (detectStlFormat()) into a triangle soup: face f uses positions 3 f, 3 f + 1 and

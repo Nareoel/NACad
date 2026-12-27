@@ -29,7 +29,8 @@ bool sCutContinuation(std::string_view& line) {
 
 TextScanner::TextScanner(std::span<const std::byte> bytes)
     // char may alias any object, so the bytes are read as text without a copy
-    : text_(reinterpret_cast<const char*>(bytes.data()), bytes.size()) {}
+    : text_(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+      position_(text_.starts_with(cUtf8Bom) ? cUtf8Bom.size() : 0) {}
 
 std::string_view TextScanner::next() {
     while (position_ < text_.size() && isAsciiSpace(text_[position_])) {

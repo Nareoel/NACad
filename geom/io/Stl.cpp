@@ -57,6 +57,9 @@ bool sFitsSoup(std::uint64_t faceCount) {
 bool sStartsWithSolid(std::span<const std::byte> bytes) {
     // char may alias any object, so the bytes are read as text without a copy
     std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    if (text.starts_with(cUtf8Bom)) {
+        text.remove_prefix(cUtf8Bom.size());
+    }
     const auto first = std::ranges::find_if_not(text, isAsciiSpace);
     text.remove_prefix(static_cast<std::size_t>(first - text.begin()));
     return text.size() >= 5 && equalsIgnoringCase(text.substr(0, 5), "solid");

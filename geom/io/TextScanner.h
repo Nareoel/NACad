@@ -25,11 +25,15 @@ struct TextLocation {
     bool operator==(const TextLocation&) const = default;
 };
 
+// the UTF-8 byte order mark some editors write at the start of a text file
+inline constexpr std::string_view cUtf8Bom = "\xEF\xBB\xBF";
+
 // splits text into words at ASCII whitespace (space, \t, \r, \n, \v, \f), so LF, CRLF and any spacing work,
 // and keeps the byte offset and the 1-based line (counted at \n) of the last word for error messages. The
 // bytes must outlive the scanner and the words it returns.
 class TextScanner {
    public:
+    // a UTF-8 BOM in the first three bytes is skipped (in both modes); offsets still count it
     explicit TextScanner(std::span<const std::byte> bytes);
 
     // the next word, or an empty view at the end of the text

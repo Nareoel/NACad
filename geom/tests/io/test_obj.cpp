@@ -562,6 +562,28 @@ TEST_CASE("readObj reports errors on continued lines at the exact line and offse
     CHECK(sError(cShort) == ReadError{ReadErrorKind::UnexpectedEnd, cShort.size() - 1, 3});
 }
 
+TEST_CASE("readObj skips a UTF-8 BOM at the start of the text") {
+    const ObjData library = sRead("\xEF\xBB\xBFmtllib lib.mtl\nv 0 0 0\n");
+    CHECK(library.materialLibraries == std::vector<std::string>{"lib.mtl"});
+    CHECK(library.mesh.positions.size() == 1);
+
+    const ObjData triangle = sRead("\xEF\xBB\xBFv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf -3 -2 -1\n");
+    CHECK(triangle.mesh.positions == std::vector<Vec3>{Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)});
+    CHECK(triangle.mesh.triangles == std::vector<Geom::Triangle>{{0, 1, 2}, {0, 1, 2}});
+
+    CHECK(sRead("\xEF\xBB\xBF") == ObjData{});
+    // the error offset counts the BOM's three bytes
+    constexpr std::string_view cError = "\xEF\xBB\xBFv 1 x 3\n";
+    CHECK(sError(cError) == ReadError{ReadErrorKind::InvalidNumber, 7, 1});
+}
+
+TEST_CASE("readObj treats a BOM after the start, or part of one, as data") {
+    // the directive becomes an unknown word, so the line is skipped
+    CHECK(sRead("v 0 0 0\n\xEF\xBB\xBFv 1 1 1\n").mesh.positions.size() == 1);
+    CHECK(sRead("\xEF\xBBv 0 0 0\n").mesh.positions.empty());
+    CHECK(sRead("\xEF\xBB\xBF\xEF\xBB\xBFv 0 0 0\n").mesh.positions.empty());
+}
+
 // --- writing ---
 
 TEST_CASE("writeObj writes the exact text: header, mtllib, entries, usemtl runs and short corner forms") {

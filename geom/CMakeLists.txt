@@ -10,6 +10,10 @@ add_library(nacad_geom STATIC
     indexed/IndexedMesh.cpp
     indexed/Normals.cpp
     indexed/SeamCut.cpp
+    io/FileBytes.cpp
+    io/ReadError.cpp
+    io/Stl.cpp
+    io/TextScanner.cpp
     mesh/Mesh.cpp
     mesh/MeshBuild.cpp
     mesh/MeshIds.cpp
@@ -53,6 +57,10 @@ if(NACAD_BUILD_TESTS)
         tests/indexed/test_indexed_mesh.cpp
         tests/indexed/test_normals.cpp
         tests/indexed/test_seam_cut.cpp
+        tests/io/test_file_bytes.cpp
+        tests/io/test_read_error.cpp
+        tests/io/test_stl.cpp
+        tests/io/test_text_scanner.cpp
         tests/mesh/test_mesh_build.cpp
         tests/mesh/test_mesh_delete.cpp
         tests/mesh/test_mesh_garbage.cpp
@@ -68,7 +76,8 @@ if(NACAD_BUILD_TESTS)
         tests/repair/test_repair.cpp
         tests/repair/test_weld.cpp
     )
-    # shared test meshes: "TestMeshes.h", "repair/BrokenMeshes.h"; "mesh/MeshTestAccess.h" corrupts a Mesh
+    # shared test meshes: "TestMeshes.h", "repair/BrokenMeshes.h"; "mesh/MeshTestAccess.h" corrupts a Mesh;
+    # "io/StlSamples.h" builds STL test data without the writer
     target_include_directories(nacad_geom_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(nacad_geom_tests PRIVATE
         nacad_geom

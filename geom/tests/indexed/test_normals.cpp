@@ -120,6 +120,24 @@ TEST_CASE("degenerate triangles have zero area and a zero normal") {
     }
 }
 
+TEST_CASE("triangleNormal is the face normal of the triangle through three points") {
+    using Geom::Vec3;
+    CHECK(Geom::triangleNormal(Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)) == Vec3(0, 0, 1));
+    CHECK(Geom::triangleNormal(Vec3(0, 0, 0), Vec3(0, 1, 0), Vec3(1, 0, 0)) == Vec3(0, 0, -1));
+    CHECK(Geom::triangleNormal(Vec3(0, 0, 0), Vec3(1, 1, 1), Vec3(2, 2, 2)) == Vec3::Zero());
+    CHECK(Geom::triangleNormal(Vec3(1, 1, 1), Vec3(1, 1, 1), Vec3(1, 1, 1)) == Vec3::Zero());
+    sCheckVec(Geom::triangleNormal(Vec3(0, 0, 0), Vec3(1e-100, 0, 0), Vec3(0, 0, 1e-100)), Vec3(0, -1, 0));
+    // faceNormals() gives exactly this for every face
+    const auto mesh = TestMeshes::unitCubeSymmetric();
+    const auto normals = Geom::faceNormals(mesh);
+    REQUIRE(normals.has_value());
+    for (std::size_t face = 0; face < mesh.triangles.size(); ++face) {
+        const auto& [a, b, c] = mesh.triangles[face];
+        CHECK((*normals)[face] ==
+              Geom::triangleNormal(mesh.positions[a], mesh.positions[b], mesh.positions[c]));
+    }
+}
+
 TEST_CASE("a tiny triangle still gets a unit normal") {
     // edges of 1e-100 give a cross product of ~1e-200, where normalized() loses its unit length
     const auto mesh = sScaled(TestMeshes::unitTetrahedron(), 1e-100);

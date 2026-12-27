@@ -39,8 +39,10 @@ struct MeshBuild {
 // order, then edges in buildEdgeTable() order). Mesh edge e is buildEdgeTable(mesh) edge e; its half-edge 2 e
 // lies in the edge's first face, 2 e + 1 in its second face or on the boundary. Every bowtie vertex is split:
 // the first fan around it (in corner order 3 f + k) keeps it and every further fan gets a copy at the same
-// position. Non-finite positions are accepted.
-std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& mesh);
+// position. Non-finite positions are accepted. The input is taken by value so its positions move into the
+// mesh: a mesh passed with std::move is consumed even when the build fails, so pass a copy if you need it
+// afterwards.
+std::expected<MeshBuild, BuildError> buildMesh(IndexedMesh input);
 
 // faces in id order with corner 0 = from(halfedge(f)) and positions in id order, so
 // toIndexedMesh(buildMesh(m)->mesh) == m for a mesh m without bowties; std::nullopt when a face loop isn't a

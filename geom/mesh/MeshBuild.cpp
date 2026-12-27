@@ -58,7 +58,7 @@ std::optional<BuildError> sCheckEdges(const IndexedMesh& input, const EdgeTable&
 }  // namespace
 
 // a friend of Mesh: computes the links in local arrays and moves them into Mesh's private constructor
-std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
+std::expected<MeshBuild, BuildError> buildMesh(IndexedMesh input) {
     if (!fitsMeshIds(input.positions.size(), input.triangles.size())) {
         return std::unexpected(BuildError{BuildErrorKind::TooManyElements});
     }
@@ -71,15 +71,16 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
     }
 
     const auto faceCount = static_cast<Index>(input.triangles.size());
+    const auto fans = cornerFans(input, table);
     std::vector<Mesh::HalfedgeLinks> links(2 * table.edges.size());
     std::vector<HalfedgeId> faceHalfedge(faceCount);
-    std::vector<Vec3> positions = input.positions;
+    // nothing reads input.positions from here on
+    std::vector<Vec3> positions = std::move(input.positions);
     std::vector<VertexId> splitOrigin;
 
     // every corner's output vertex: the first fan around a vertex keeps it, every further fan gets a copy
-    const auto fans = cornerFans(input, table);
     std::vector<Index> vertexOfFan(fans.size(), cInvalidIndex);
-    std::vector<std::uint8_t> vertexTaken(input.positions.size(), 0);
+    std::vector<std::uint8_t> vertexTaken(positions.size(), 0);
     std::vector<Index> cornerVertex(fans.size());
     for (std::size_t corner = 0; corner < fans.size(); ++corner) {
         Index& vertex = vertexOfFan[fans[corner]];
@@ -90,7 +91,9 @@ std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& input) {
                 vertex = original;
             } else {
                 vertex = static_cast<Index>(positions.size());
-                positions.push_back(input.positions[original]);
+                // a copy first: push_back may reallocate while a reference into positions is read
+                const Vec3 position = positions[original];
+                positions.push_back(position);
                 splitOrigin.emplace_back(original);
             }
         }

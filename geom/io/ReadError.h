@@ -1,0 +1,29 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+
+namespace Geom {
+
+enum class ReadErrorKind {
+    Empty,            // no bytes at all
+    Truncated,        // binary data shorter than its header says
+    TrailingData,     // binary data longer than its header says
+    UnexpectedToken,  // a different keyword was expected
+    InvalidNumber,    // a word that should be a number isn't one, or is out of the double range
+    UnexpectedEnd,    // text ends before the data is complete
+    TooManyFaces      // more faces than the ids of the half-edge Mesh allow (fitsMeshIds)
+};
+
+// shared by every reader
+struct ReadError {
+    ReadErrorKind kind{ReadErrorKind::Empty};
+    std::size_t offset{0};  // byte offset where the problem was found
+    std::size_t line{0};    // 1-based line for text formats, 0 for binary ones
+    bool operator==(const ReadError&) const = default;
+};
+
+// e.g. "truncated at byte 650" or "invalid number at line 7": the line when there is one, else the offset
+std::string describe(const ReadError& error);
+
+}  // namespace Geom

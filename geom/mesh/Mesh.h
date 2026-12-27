@@ -258,7 +258,7 @@ class Mesh {
     Mesh(std::vector<HalfedgeLinks> halfedges, std::vector<HalfedgeId> vertexHalfedge,
          std::vector<HalfedgeId> faceHalfedge, std::vector<Vec3> positions);
 
-    friend std::expected<MeshBuild, BuildError> buildMesh(const IndexedMesh& mesh);
+    friend std::expected<MeshBuild, BuildError> buildMesh(IndexedMesh input);
     // overwrites single links, so the validate() tests can corrupt a mesh
     friend struct MeshTestAccess;
 

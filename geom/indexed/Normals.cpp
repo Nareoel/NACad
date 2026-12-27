@@ -24,6 +24,10 @@ Vec3 crossProduct(const IndexedMesh& mesh, const Triangle& triangle) {
     return (mesh.positions[triangle[1]] - p0).cross(mesh.positions[triangle[2]] - p0);
 }
 
+Vec3 triangleNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2) {
+    return sSafeNormalized((p1 - p0).cross(p2 - p0));
+}
+
 std::optional<std::vector<Scalar>> faceAreas(const IndexedMesh& mesh) {
     if (!hasValidIndices(mesh)) {
         return std::nullopt;
@@ -43,7 +47,8 @@ std::optional<std::vector<Vec3>> faceNormals(const IndexedMesh& mesh) {
     std::vector<Vec3> normals;
     normals.reserve(mesh.triangles.size());
     for (const auto& triangle : mesh.triangles) {
-        normals.push_back(sSafeNormalized(crossProduct(mesh, triangle)));
+        normals.push_back(triangleNormal(mesh.positions[triangle[0]], mesh.positions[triangle[1]],
+                                         mesh.positions[triangle[2]]));
     }
     return normals;
 }

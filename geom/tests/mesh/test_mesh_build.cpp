@@ -3,6 +3,7 @@
 #include "geom/mesh/MeshTopology.h"
 #include "geom/mesh/MeshValidate.h"
 #include "geom/repair/Repair.h"
+#include "mesh/MeshTestUtil.h"
 #include "repair/BrokenMeshes.h"
 #include "TestMeshes.h"
 
@@ -35,8 +36,8 @@ std::string sValidation(const Mesh& mesh) {
     return result ? "valid" : Geom::describe(result.error());
 }
 
-Geom::MeshBuild sBuild(const Geom::IndexedMesh& input) {
-    auto result = Geom::buildMesh(input);
+Geom::MeshBuild sBuild(Geom::IndexedMesh input) {
+    auto result = Geom::buildMesh(std::move(input));
     REQUIRE(result.has_value());
     CHECK(sValidation(result->mesh) == "valid");
     return std::move(*result);
@@ -69,8 +70,8 @@ void sCheckSameMesh(const Geom::IndexedMesh& actual, const Geom::IndexedMesh& ex
     CHECK(actual.triangles == expected.triangles);
 }
 
-Geom::BuildError sError(const Geom::IndexedMesh& input) {
-    const auto result = Geom::buildMesh(input);
+Geom::BuildError sError(Geom::IndexedMesh input) {
+    const auto result = Geom::buildMesh(std::move(input));
     REQUIRE(!result.has_value());
     return result.error();
 }
@@ -415,6 +416,25 @@ TEST_CASE("buildMesh accepts every mesh repair() produced, splitting exactly the
             const auto copy = static_cast<Geom::Index>(repaired->mesh.positions.size() + k);
             CHECK(build.mesh.position(VertexId(copy)) == build.mesh.position(build.splitOrigin[k]));
         }
+    }
+}
+
+TEST_CASE("buildMesh gives the same mesh for a moved-in and a copied-in input") {
+    for (const auto& input : {TestMeshes::unitCubeFan(), sTriangleRing(), BrokenMeshes::bowtie()}) {
+        const auto copied = Geom::buildMesh(input);
+        auto movable = input;
+        const auto moved = Geom::buildMesh(std::move(movable));
+        REQUIRE(copied.has_value());
+        REQUIRE(moved.has_value());
+        CHECK(MeshTestUtil::stateOf(moved->mesh) == MeshTestUtil::stateOf(copied->mesh));
+        CHECK(moved->splitOrigin == copied->splitOrigin);
+    }
+    // the ring's bowtie copies are appended to the moved positions at the positions of their originals
+    const auto ring = sBuild(sTriangleRing());
+    REQUIRE(ring.splitOrigin.size() == 3);
+    for (std::size_t k = 0; k < ring.splitOrigin.size(); ++k) {
+        CHECK(ring.mesh.position(VertexId(static_cast<Geom::Index>(6 + k))) ==
+              sTriangleRing().positions[ring.splitOrigin[k].index()]);
     }
 }
 

@@ -14,6 +14,10 @@ enum class NormalWeighting { Area, Angle };
 // underflows for tiny faces. Expects valid indices.
 Vec3 crossProduct(const IndexedMesh& mesh, const Triangle& triangle);
 
+// the unit normal of the triangle (p0, p1, p2) wound counter-clockwise, zero for a degenerate one;
+// faceNormals() gives this for every face
+Vec3 triangleNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2);
+
 // the functions below return std::nullopt when the mesh has an out-of-range index; degenerate triangles get a
 // zero normal and add nothing to vertex normals, and vertices without triangles get a zero normal
 std::optional<std::vector<Scalar>> faceAreas(const IndexedMesh& mesh);

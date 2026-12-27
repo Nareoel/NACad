@@ -19,8 +19,8 @@
 namespace MeshTestUtil {
 
 // the mesh buildMesh() makes of `input`; fails the test when it is rejected
-inline Geom::Mesh meshOf(const Geom::IndexedMesh& input) {
-    auto result = Geom::buildMesh(input);
+inline Geom::Mesh meshOf(Geom::IndexedMesh input) {
+    auto result = Geom::buildMesh(std::move(input));
     REQUIRE(result.has_value());
     return std::move(result->mesh);
 }

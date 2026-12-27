@@ -12,6 +12,8 @@ namespace Geom {
 struct IndexedMesh {
     std::vector<Vec3> positions;
     std::vector<Triangle> triangles;
+    // compares values: NaN differs from itself, -0.0 equals +0.0
+    bool operator==(const IndexedMesh&) const = default;
 };
 
 bool hasValidIndices(const IndexedMesh& mesh);

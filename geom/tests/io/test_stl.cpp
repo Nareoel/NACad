@@ -642,6 +642,16 @@ TEST_CASE("readStl reads an ASCII file that starts with a UTF-8 BOM") {
     CHECK(sError(cBad) == Geom::ReadError{ReadErrorKind::UnexpectedToken, 13, 2});
 }
 
+TEST_CASE("readStl reads an exact-size binary file whose header starts with a BOM and solid as binary") {
+    auto bytes = StlSamples::oneTriangle();
+    constexpr std::string_view cHeader = "\xEF\xBB\xBFsolid but binary";
+    for (std::size_t i = 0; i < cHeader.size(); ++i) {
+        bytes[i] = static_cast<std::byte>(cHeader[i]);
+    }
+    CHECK(Geom::detectStlFormat(bytes) == StlFormat::Binary);
+    sCheckSame(sRead(bytes), sUnitTriangleMesh());
+}
+
 TEST_CASE("readStl treats a BOM alone, after the start or in part as data") {
     // three bytes that don't start with solid: binary, too short
     CHECK(Geom::detectStlFormat(bytesOf("\xEF\xBB\xBF")) == StlFormat::Binary);

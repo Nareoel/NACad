@@ -46,8 +46,8 @@ struct ObjData {
 /// - `usemtl`, `mtllib`: the trimmed rest of the line is one name, `#` included (`usemtl Material #1`,
 ///   `mtllib a#b.mtl`).
 ///
-/// Numbers are doubles, see parseScalar(). Indices are 1-based. Negative ones count back from the latest
-/// entry so far; positive ones may refer to entries defined later.
+/// Numbers are doubles, see parseScalar(). Indices are 1-based and may have one leading `+`. Negative ones
+/// count back from the latest entry so far; positive ones may refer to entries defined later.
 ///
 /// Whole-line comments, backslash continuations and a leading UTF-8 BOM follow TextScanner:
 /// - In `v`, `vt`, `vn` and `f` a word starting with `#` ends the data (`v 1 2 3 # note`), while a `#` inside

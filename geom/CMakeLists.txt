@@ -39,8 +39,8 @@ target_link_libraries(nacad_geom
     PUBLIC Eigen3::Eigen
     PRIVATE nacad_options nacad_dev_options
 )
-# no fused multiply-add contraction, so results are bit-identical natively and in wasm (MSVC doesn't contract
-# by default)
+# no fused multiply-add contraction, which would add differences between native and wasm results (MSVC
+# doesn't contract by default)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(nacad_geom PRIVATE -ffp-contract=off)
 endif()

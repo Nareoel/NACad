@@ -98,7 +98,8 @@ struct Failure {
 ///
 /// It never fails because of the mesh's shape. In the output every edge has at most two faces, which run
 /// along it in opposite directions, and no face repeats an index. The result is byte-identical natively and
-/// in wasm.
+/// in wasm, unless the signed volume of a piece is within rounding error of the flip threshold (see
+/// orient()).
 ///
 /// The size limit is checked on the input only: in theory the copies made by the cuts could push the output
 /// over buildMesh()'s limit (about 4G elements).

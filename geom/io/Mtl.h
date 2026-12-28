@@ -63,7 +63,7 @@ struct ObjMaterial {
 ///   change the value.
 /// - `Ns`, `d`, `Tr`: one number. `d` may have `-halo` before it, which is dropped. `Tr` sets opacity = 1 -
 ///   Tr only while the block has no `d` line, so `d` wins in either order.
-/// - `illum`: one integer.
+/// - `illum`: one integer, with an optional leading `+`.
 /// - `map_Ka`, `map_Kd`, `map_Ks`, `map_Ke`, `map_Ns`, `map_d`, `map_Bump`, `bump`: options, then the trimmed
 ///   rest of the line as the path, with inner spaces, backslashes, absolute paths and `#` kept
 ///   (`map_Kd tex#1.png`). A word starting with `-` is always taken as an option, so a path can't start with

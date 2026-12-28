@@ -49,12 +49,13 @@ std::expected<IndexedMesh, ReadError> readStl(std::span<const std::byte> bytes);
 /// Writes the mesh as STL, with the corners of every face written out (a soup) as float32.
 ///
 /// The normals are the triangleNormal() of those float32 corners, zero for a degenerate face, so reading a
-/// file writeStl() made and writing it in the same format gives the same bytes. A coordinate beyond the float
+/// file writeStl() made and writing it in the same format with the same build gives the same bytes. Between
+/// native and wasm builds a normal may rarely differ in its last float32 bit. A coordinate beyond the float
 /// range becomes +-inf.
 /// - Binary: the header is `NACad binary STL`, zero-padded (it never starts with `solid`), and every
 ///   attribute is 0.
-/// - ASCII: one block from `solid NACad` to `endsolid NACad`. Numbers are the shortest text of the float32
-///   value, the same natively and in wasm.
+/// - ASCII: one block from `solid NACad` to `endsolid NACad`. Numbers are the shortest text of the
+///   float32 value.
 ///
 /// \return `std::nullopt` for an out-of-range index or more faces than a 32-bit count holds.
 std::optional<std::vector<std::byte>> writeStl(const IndexedMesh& mesh, StlFormat format = StlFormat::Binary);

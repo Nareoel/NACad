@@ -65,7 +65,8 @@ class ElementIterator {
 /// It is a borrowed view: iterators stay valid after the range object is gone. Slots the mesh gains after the
 /// range was made aren't visited.
 ///
-/// \pre The mesh outlives the range and its iterators.
+/// \pre The mesh outlives the range and its iterators, and garbageCollect() isn't called while they are in
+///     use.
 template <class IdT, class MeshT = Mesh>
 class ElementRange : public std::ranges::view_interface<ElementRange<IdT, MeshT>> {
    public:
@@ -159,7 +160,7 @@ class VertexRingIterator {
 ///
 /// It is a borrowed view: iterators stay valid after the range object is gone.
 ///
-/// \pre The mesh outlives the range and its iterators.
+/// \pre The mesh outlives the range and its iterators, and its topology doesn't change while they are in use.
 template <class IdT, class MeshT = Mesh>
 class VertexRing : public std::ranges::view_interface<VertexRing<IdT, MeshT>> {
    public:

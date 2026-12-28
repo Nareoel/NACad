@@ -65,7 +65,8 @@ Abbreviations *(manual)*: `Tr` means transform (`localTr_`, `projectionTr`). Spe
 A header comment is the contract: what a caller needs to use the declaration correctly. Headers are the
 source of truth for it; the MD files link to them instead of repeating them.
 
-- Write full sentences. Start with a one-sentence summary, then a blank `///` line before any details.
+- Start with a one-sentence summary ending in a period (a noun phrase is fine), then a blank `///` line before
+  any details.
 - Skip the comment when the name and type say enough (`vertexCount()`). Not everything needs one.
 - Use `\param`, `\return` and `\pre` only for facts the signature doesn't show: units, ranges, ownership,
   special values, what the input must fulfil.

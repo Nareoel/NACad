@@ -29,10 +29,10 @@ struct OrientResult {
 ///
 /// - Pieces are connected across edges with exactly two faces. Faces are flipped to agree with the first face
 ///   of their piece.
-/// - Where that contradicts itself (a Moebius strip), only the contradicting edges are cut open, with the
-///   fewest new vertices. Of the fans around a vertex that border a cut edge, the one with the lowest face
-///   keeps the vertex and every other one gets its own copy, appended to the positions. Fans that border no
-///   cut edge keep the vertex too.
+/// - Where that contradicts itself (a Moebius strip), only the contradicting edges are cut open. Of the
+///   fans around a vertex that border a cut edge, the one with the lowest face keeps the vertex and every
+///   other one gets its own copy, appended to the positions. Fans that border no cut edge keep the vertex
+///   too.
 /// - With Outward, a piece is then flipped as a whole when its signed volume, measured from its bounding-box
 ///   centre, is below `-insideOutVolumeRatio` x its bounding-box volume. This applies to open pieces too: a
 ///   curved patch wound towards its concave side gets flipped.

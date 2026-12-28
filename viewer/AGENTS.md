@@ -122,7 +122,7 @@ The commands are in the root [AGENTS.md](../AGENTS.md#web-build-emscripten).
   - the console prints `OpenGL renderer`, `OpenGL version` and `Max fragment uniform vectors` instead of
     `GLFW platform`. The shader's three `int[256]` layer arrays need ~800 vectors; WebGL2 only guarantees 224,
     desktop browsers give ~1024;
-  - WebGL2 has no `glPolygonMode`, so a wireframe mode (roadmap day 11) needs an edge index buffer drawn with
+  - WebGL2 has no `glPolygonMode`, so a planned wireframe mode needs an edge index buffer drawn with
     `GL_LINES` instead.
 - **Browser support.** WebGL2 is required. Emscripten 4.0.23's defaults (`src/settings.js`) target
   Chrome ≥ 85 (`MIN_CHROME_VERSION`), Firefox ≥ 79 (`MIN_FIREFOX_VERSION`), Safari ≥ 15.0

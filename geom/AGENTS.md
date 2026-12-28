@@ -36,7 +36,8 @@ doesn't use it yet. The headers hold the contracts; the folders `io/`, `mesh/` a
     `writeStl()` stores such normals, so rarely one differs in its last float32 bit.
   - `repair()` may flip a piece differently when its signed volume is within rounding error of the threshold.
 - **`size_t` is 32-bit in wasm32.** Compute sizes that come from file data or element counts in
-  `std::uint64_t`, or so that they can't overflow. Fold 64-bit hashes before cutting them to `size_t`.
+  `std::uint64_t`, or so that they can't overflow. Fold a 64-bit hash whose high bits matter
+  before cutting it to `size_t` (see `TriangleHash`).
 - **Size limit**: ids are 32-bit. `fitsMeshIds()` is the one check for it, used by `readStl()`, `readObj()`,
   `repair()` and `buildMesh()`.
 - **Tiny faces**: use `stableNorm()` / `stableNormalized()` on cross products; `norm()` underflows.

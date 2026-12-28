@@ -208,8 +208,8 @@ class Mesh {
     DeleteResult deleteFace(FaceId f) { return deleteFaces(std::span<const FaceId>(&f, 1)); }
     /// Removes the deleted slots, so afterwards the slot counts equal the live counts.
     ///
-    /// The live elements and their property values keep their order. Every id and PropertyView taken before
-    /// is stale; property handles stay valid.
+    /// The live elements and their property values keep their order. Every id, range, iterator and
+    /// PropertyView taken before is stale; property handles stay valid.
     ///
     /// \pre The mesh passes validate().
     GarbageMaps garbageCollect();

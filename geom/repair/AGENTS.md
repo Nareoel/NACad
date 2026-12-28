@@ -44,8 +44,8 @@ Then `repair()` composes the maps of the steps and moves the report to output in
 - **Non-manifold seams are read off the finished mesh**, not recorded while cutting: output edges that come
   from the same input edge are one seam each against the first. This also covers cuts that moved faces off
   another edge.
-- **`orient()` opens only the edges that contradict themselves** (Möbius strips), with the fewest new
-  vertices, and may flip open pieces as a whole (`Outward`). Both are by design.
+- **`orient()` opens only the edges that contradict themselves** (Möbius strips), and may flip open
+  pieces as a whole (`Outward`). Both are by design.
 
 ## Files
 

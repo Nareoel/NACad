@@ -38,11 +38,9 @@ ids, deletion, properties.
 
 ## Properties
 
-- **Lifetime rule:** properties are only for long-lived data that must survive edits, garbage collection and
-  copies (a selection, ROI/handle masks, maybe cached normals). Whoever adds a property removes it with
-  `removeProperty()`. Algorithm scratch data goes in a local `std::vector` sized by the slot count. Hold
-  handles, never pointers or references into the values.
-- A scoped (RAII) handle that removes its property by itself is planned for roadmap days 16 and 18.
+- **Lifetime rule:** properties are for long-lived data only, and whoever adds one removes it; see the
+  properties group in `Mesh.h`.
+- A scoped (RAII) handle that removes its property by itself is planned.
 - Positions stay a fixed member, not a property.
 - New code that adds, removes or renumbers slots must update every property column too
   (`PropertyArrays::appendCopies()`, `compact()`).

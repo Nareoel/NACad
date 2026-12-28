@@ -31,6 +31,8 @@ class Model {
     ///
     /// When the file can't be read, an error naming the file is printed and the model is left empty. A mesh
     /// for which no texture could be loaded gets a default colour.
+    ///
+    /// \pre Every mesh in the file has normals; they aren't generated.
     void loadModel(const std::filesystem::path& filePath);
     void draw(ShaderProgram& shader) const;
     /// Sets the model transform of every mesh.

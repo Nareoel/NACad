@@ -24,52 +24,65 @@ struct IndexedMesh;
 struct MeshBuild;
 struct BuildError;
 
+/// What Mesh::deleteFaces() changed besides deleting.
 struct DeleteResult {
-    // copy k of a vertex split by the deletion (id = vertex slot count before the call + k) was split off
-    // splitOrigin[k]
+    /// Per copy of a split vertex the vertex it was split off: copy k has the id vertex slot count before the
+    /// call + k.
     std::vector<VertexId> splitOrigin;
 };
 
-// old id -> new id per kind, invalid for a removed element; half-edge h maps to 2 edge[h / 2] + (h & 1)
+/// Per element kind the map old id -> new id, invalid for a removed element.
 struct GarbageMaps {
     std::vector<VertexId> vertex;
     std::vector<EdgeId> edge;
     std::vector<FaceId> face;
 
+    /// The new id of an old half-edge: `2 edge[h / 2] + (h & 1)`, or invalid when it was removed.
     HalfedgeId halfedge(HalfedgeId h) const;
 };
 
-// index-based half-edge mesh of triangles, built by buildMesh() (MeshBuild.h). Half-edges come in pairs:
-// opposite(h) = h ^ 1 and edge(h) = h >> 1. A boundary half-edge has no face, and the boundary half-edges
-// are linked into loops by next/prev. A boundary vertex's halfedge() is its outgoing boundary half-edge.
-// Accessors expect valid ids in range (asserted in debug builds). Elements and the rings around a vertex are
-// read as ranges (MeshRanges.h): vertices(), faces(), verticesAround(v), facesAround(v), ...
-// Deleting faces only flags elements as deleted (their slots stay, and live elements never refer to them);
-// garbageCollect() removes them and renumbers. Per-element data that must survive edits, garbage collection
-// and copies goes in properties (addVertexProperty<T>(), ...); positions are a fixed member.
+/// An index-based half-edge mesh of triangles, built by buildMesh() (MeshBuild.h).
+///
+/// - Half-edges come in pairs: `opposite(h) = h ^ 1` and `edge(h) = h >> 1`.
+/// - A boundary half-edge has no face, and next/prev link the boundary half-edges into loops.
+/// - A boundary vertex's halfedge() is its outgoing boundary half-edge; an isolated vertex has none.
+/// - Deleting faces only flags elements: their slots stay until garbageCollect() removes them and renumbers.
+///   Live elements never refer to deleted ones.
+/// - Positions are a fixed member that callers may change; other per-element data goes in properties. The
+///   topology changes only through deleteFaces() and garbageCollect().
+///
+/// It is a value type: a copy is deep, and a moved-from mesh is empty and valid.
+///
+/// \pre Ids passed to any member are valid and in range (asserted in debug builds).
 class Mesh {
    public:
-    // an empty mesh, which is valid; only buildMesh() makes non-empty ones
+    /// An empty mesh, which is valid; only buildMesh() makes non-empty ones.
     Mesh() = default;
 
-    // live elements
+    /// \name Counts of live elements
+    /// \{
     std::size_t vertexCount() const {
         return vertexSlotCount() - deletedCount_(deletedVertices_, vertexDeleted_);
     }
     std::size_t halfedgeCount() const { return 2 * edgeCount(); }
     std::size_t edgeCount() const { return edgeSlotCount() - deletedCount_(deletedEdges_, edgeDeleted_); }
     std::size_t faceCount() const { return faceSlotCount() - deletedCount_(deletedFaces_, faceDeleted_); }
-    // stored slots, deleted ones included: the bound for ids and for scratch arrays indexed by id
+    /// \}
+
+    /// \name Counts of stored slots
+    /// Deleted elements included: the bound for ids and the size of scratch arrays indexed by id.
+    /// \{
     std::size_t vertexSlotCount() const { return positions_.size(); }
     std::size_t halfedgeSlotCount() const { return halfedges_.size(); }
     std::size_t edgeSlotCount() const { return halfedges_.size() / 2; }
     std::size_t faceSlotCount() const { return faceHalfedge_.size(); }
+    /// \}
 
     bool isDeleted(VertexId v) const {
         assert(v.isValid() && v.index() < vertexDeleted_.size());
         return vertexDeleted_[v.index()] != 0;
     }
-    // a half-edge is deleted with its edge
+    /// A half-edge is deleted with its edge.
     bool isDeleted(HalfedgeId h) const { return isDeleted(edge(h)); }
     bool isDeleted(EdgeId e) const {
         assert(e.isValid() && e.index() < edgeDeleted_.size());
@@ -79,13 +92,17 @@ class Mesh {
         assert(f.isValid() && f.index() < faceDeleted_.size());
         return faceDeleted_[f.index()] != 0;
     }
+    /// Whether any slot is deleted, so garbageCollect() would renumber.
     bool hasGarbage() const {
         return vertexCount() != vertexSlotCount() || edgeCount() != edgeSlotCount() ||
                faceCount() != faceSlotCount();
     }
 
-    // the live ids in increasing order; the slot counts stay below cInvalidIndex (fitsMeshIds()). The mesh
-    // must outlive the returned range, so a temporary mesh is refused
+    /// \name Live elements
+    /// The live ids in increasing order (MeshRanges.h). The mesh must outlive the range, so a temporary mesh
+    /// is refused.
+    /// \{
+    // the casts are safe: the slot counts stay below cInvalidIndex (fitsMeshIds())
     ElementRange<VertexId> vertices() const& { return {*this, static_cast<Index>(vertexSlotCount())}; }
     ElementRange<HalfedgeId> halfedges() const& { return {*this, static_cast<Index>(halfedgeSlotCount())}; }
     ElementRange<EdgeId> edges() const& { return {*this, static_cast<Index>(edgeSlotCount())}; }
@@ -94,12 +111,13 @@ class Mesh {
     ElementRange<HalfedgeId> halfedges() const&& = delete;
     ElementRange<EdgeId> edges() const&& = delete;
     ElementRange<FaceId> faces() const&& = delete;
+    /// \}
 
     VertexId to(HalfedgeId h) const { return links_(h).to; }
     VertexId from(HalfedgeId h) const { return links_(opposite(h)).to; }
     HalfedgeId next(HalfedgeId h) const { return links_(h).next; }
     HalfedgeId prev(HalfedgeId h) const { return links_(h).prev; }
-    // invalid on the boundary
+    /// Invalid for a boundary half-edge.
     FaceId face(HalfedgeId h) const { return links_(h).face; }
 
     static HalfedgeId opposite(HalfedgeId h) {
@@ -110,47 +128,54 @@ class Mesh {
         assert(h.isValid());
         return EdgeId(h.index() >> 1U);
     }
-    // 2 e + side, side 0 or 1
+    /// Half-edge `2 e + side` of the edge.
+    ///
+    /// \param side 0 or 1.
     static HalfedgeId halfedge(EdgeId e, unsigned side) {
         assert(e.isValid() && side < 2);
         return HalfedgeId(2 * e.index() + side);
     }
-    // outgoing; the boundary one on the boundary; invalid for an isolated vertex
+    /// An outgoing half-edge: the boundary one for a boundary vertex, invalid for an isolated one.
     HalfedgeId halfedge(VertexId v) const {
         assert(v.isValid() && v.index() < vertexHalfedge_.size());
         return vertexHalfedge_[v.index()];
     }
-    // from corner 0 to corner 1 of the input triangle
+    /// The half-edge from corner 0 to corner 1 of the input triangle.
     HalfedgeId halfedge(FaceId f) const {
         assert(f.isValid() && f.index() < faceHalfedge_.size());
         return faceHalfedge_[f.index()];
     }
 
     bool isBoundary(HalfedgeId h) const { return !face(h).isValid(); }
-    // false for an isolated vertex
+    /// False for an isolated vertex.
     bool isBoundary(VertexId v) const;
-    // either half is a boundary half-edge
+    /// Whether either half is a boundary half-edge.
     bool isBoundary(EdgeId e) const;
     bool isIsolated(VertexId v) const { return !halfedge(v).isValid(); }
 
-    // counter-clockwise from halfedge(v), the boundary half-edge first; empty for an isolated vertex (see
-    // VertexRingIterator). The mesh must outlive the returned range, so a temporary mesh is refused
+    /// \name Rings around a vertex
+    /// Counter-clockwise from `halfedge(v)`, so the boundary half-edge comes first; empty for an isolated
+    /// vertex (see VertexRingIterator). The mesh must outlive the range, so a temporary mesh is refused.
+    /// \{
     VertexRing<HalfedgeId> halfedgesAround(VertexId v) const& { return {*this, halfedge(v)}; }
     VertexRing<VertexId> verticesAround(VertexId v) const& { return {*this, halfedge(v)}; }
     VertexRing<EdgeId> edgesAround(VertexId v) const& { return {*this, halfedge(v)}; }
-    // skips the boundary gap, so a boundary vertex has valence(v) - 1 faces
+    /// Skips the boundary gap, so a boundary vertex has `valence(v) - 1` faces.
     VertexRing<FaceId> facesAround(VertexId v) const& { return {*this, halfedge(v)}; }
     VertexRing<HalfedgeId> halfedgesAround(VertexId v) const&& = delete;
     VertexRing<VertexId> verticesAround(VertexId v) const&& = delete;
     VertexRing<EdgeId> edgesAround(VertexId v) const&& = delete;
     VertexRing<FaceId> facesAround(VertexId v) const&& = delete;
-    // the number of outgoing half-edges; 0 for an isolated vertex
+    /// \}
+
+    /// The number of outgoing half-edges; 0 for an isolated vertex.
     std::size_t valence(VertexId v) const;
 
-    // corner k of a face is from(faceHalfedges(f)[k]), the start of halfedge(f) first; its half-edge k runs
-    // from corner k to corner k + 1, and neighbour k is the face across it (invalid across a boundary edge)
+    /// The half-edges of the face, `halfedge(f)` first; half-edge k runs from corner k to corner k + 1.
     std::array<HalfedgeId, 3> faceHalfedges(FaceId f) const;
+    /// The corners of the face; corner k is `from(faceHalfedges(f)[k])`.
     std::array<VertexId, 3> faceVertices(FaceId f) const;
+    /// The neighbouring faces; neighbour k is across half-edge k, invalid across a boundary edge.
     std::array<FaceId, 3> faceNeighbours(FaceId f) const;
 
     const Vec3& position(VertexId v) const {
@@ -161,27 +186,48 @@ class Mesh {
         assert(v.isValid() && v.index() < positions_.size());
         return positions_[v.index()];
     }
-    // one per vertex slot, deleted ones included
+    /// One position per vertex slot, deleted ones included.
+    ///
+    /// deleteFaces() and garbageCollect() may leave the span dangling.
     std::span<const Vec3> positions() const { return positions_; }
     std::span<Vec3> positions() { return positions_; }
 
-    // deletes the faces as one batch, in any order; repeats and already deleted faces are skipped. Edges left
-    // without a face and vertices left without an edge are flagged too (vertices isolated before stay). A
-    // vertex left with several fans is split: the fan with the lowest face keeps it, every other fan gets a
-    // copy appended (vertex properties copied), in vertex order, then by lowest face. Expects a mesh that
-    // passes validate(), and leaves one
+    /// Deletes the faces as one batch.
+    ///
+    /// - The result doesn't depend on the order of `faces`; repeats and already deleted faces are skipped.
+    /// - Edges left without a face and vertices left without an edge are deleted too. Vertices isolated
+    ///   before stay.
+    /// - A vertex left with several fans is split: the fan with the lowest face keeps it, and every other fan
+    ///   gets an appended copy with the same position and vertex properties. Copies are in vertex order, then
+    ///   by lowest face.
+    ///
+    /// It takes O((B + ring sizes) log B) for B faces, so deleting one face per call stays cheap.
+    ///
+    /// \pre The mesh passes validate(); it still does afterwards.
     DeleteResult deleteFaces(std::span<const FaceId> faces);
     DeleteResult deleteFace(FaceId f) { return deleteFaces(std::span<const FaceId>(&f, 1)); }
-    // removes the deleted slots, keeping the order of the live elements (properties too), so afterwards the
-    // slot counts equal the live counts. Every id and PropertyView taken before is stale; property handles
-    // stay valid
+    /// Removes the deleted slots, so afterwards the slot counts equal the live counts.
+    ///
+    /// The live elements and their property values keep their order. Every id and PropertyView taken before
+    /// is stale; property handles stay valid.
+    ///
+    /// \pre The mesh passes validate().
     GarbageMaps garbageCollect();
 
-    // properties: named, typed per-element values, sized to the slot count. add returns std::nullopt when
-    // the name is taken for that kind; find returns std::nullopt when it is missing or holds another type.
-    // Handles stay valid on copies (which copy the values) and after garbageCollect() (which compacts them)
-    // until removeProperty(); new bowtie copies get their original's values. Properties are for long-lived
-    // data only; whoever adds one removes it (see AGENTS.md)
+    /// \name Properties
+    /// Named, typed values per vertex, half-edge, edge or face, one per slot.
+    ///
+    /// - Handles stay valid on copies of the mesh (which copy the values) and after garbageCollect() (which
+    ///   compacts them), until removeProperty(). Hold handles, never pointers or references into the values.
+    /// - The vertex copies deleteFaces() makes get their original's values.
+    /// - Lifetime rule: properties are only for long-lived data that must survive edits, garbage collection
+    ///   and copies, such as a selection. Whoever adds a property removes it. Scratch data of an algorithm
+    ///   goes in a local `std::vector` sized by the slot count instead.
+    /// \{
+
+    /// Adds a property with every value set to `init`.
+    ///
+    /// \return `std::nullopt` when a property of this element kind already has the name.
     template <PropertyValue T>
     std::optional<VertexProperty<T>> addVertexProperty(std::string name, const T& init = T{}) {
         return addProperty_<VertexTag>(std::move(name), init);
@@ -198,6 +244,9 @@ class Mesh {
     std::optional<FaceProperty<T>> addFaceProperty(std::string name, const T& init = T{}) {
         return addProperty_<FaceTag>(std::move(name), init);
     }
+    /// Finds a property by name.
+    ///
+    /// \return `std::nullopt` when it is missing or holds another type.
     template <PropertyValue T>
     std::optional<VertexProperty<T>> findVertexProperty(std::string_view name) const {
         return findProperty_<VertexTag, T>(name);
@@ -214,19 +263,22 @@ class Mesh {
     std::optional<FaceProperty<T>> findFaceProperty(std::string_view name) const {
         return findProperty_<FaceTag, T>(name);
     }
-    // whether the handle's slot holds a live property of its type (false for a default-constructed handle or
-    // a removed property); a handle from another mesh is checked only by slot and type
+    /// Whether the handle's slot holds a live property of its type.
+    ///
+    /// False for a default-constructed handle or a removed property. A handle from another mesh is checked
+    /// only by slot and type.
     template <class Tag, PropertyValue T>
     bool hasProperty(Property<Tag, T> handle) const {
         return properties_<Tag>().template has<T>(handle.slot_);
     }
-    // does nothing unless hasProperty(handle)
+    /// Removes the property; does nothing unless hasProperty(handle).
     template <class Tag, PropertyValue T>
     void removeProperty(Property<Tag, T> handle) {
         properties_<Tag>().template remove<T>(handle.slot_);
     }
-    // an empty view (size 0) unless hasProperty(handle). The view points into the mesh, so a temporary mesh
-    // is refused
+    /// The values of the property; an empty view (size 0) unless hasProperty(handle).
+    ///
+    /// The view points into the mesh, so a temporary mesh is refused.
     template <class Tag, PropertyValue T>
     PropertyView<Tag, T> property(Property<Tag, T> handle) & {
         return PropertyView<Tag, T>(properties_<Tag>().template values<T>(handle.slot_));
@@ -239,11 +291,12 @@ class Mesh {
     PropertyView<Tag, T> property(Property<Tag, T> handle) && = delete;
     template <class Tag, PropertyValue T>
     PropertyView<Tag, const T> property(Property<Tag, T> handle) const&& = delete;
-    // in the order they were added
+    /// The names of the properties, in the order they were added.
     std::vector<std::string> vertexPropertyNames() const { return vertexProperties_.names(); }
     std::vector<std::string> halfedgePropertyNames() const { return halfedgeProperties_.names(); }
     std::vector<std::string> edgePropertyNames() const { return edgeProperties_.names(); }
     std::vector<std::string> facePropertyNames() const { return faceProperties_.names(); }
+    /// \}
 
    private:
     struct HalfedgeLinks {

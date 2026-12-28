@@ -141,6 +141,7 @@ std::vector<Index> sWeldExact(const std::vector<Vec3>& positions, std::vector<Ve
 }  // namespace
 
 WeldResult weld(IndexedMesh mesh, Scalar epsilon) {
+    // only vertices that faces use, so an unused outlier can't force the exact path for the whole mesh
     BoundingBox box;
     for (const auto& triangle : mesh.triangles) {
         for (const Index vertex : triangle) {

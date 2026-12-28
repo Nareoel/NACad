@@ -5,8 +5,9 @@
 
 namespace Geom {
 
-// union-find over 0 .. count - 1; the root of a set is always its smallest element, so results don't depend
-// on the order of unite() calls
+/// Union-find over the elements 0 .. count - 1.
+///
+/// The root of a set is always its smallest element, so results don't depend on the order of unite() calls.
 class DisjointSets {
    public:
     explicit DisjointSets(std::size_t count);

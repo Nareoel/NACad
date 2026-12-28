@@ -9,7 +9,7 @@
 
 namespace Geom {
 
-// a typed index into one kind of mesh element; default-constructs to invalid
+/// A typed index of one kind of mesh element; default-constructed it is invalid.
 template <class Tag>
 class Id {
    public:
@@ -35,7 +35,7 @@ using HalfedgeId = Id<HalfedgeTag>;
 using EdgeId = Id<EdgeTag>;
 using FaceId = Id<FaceTag>;
 
-// "v3", "h7", "e2", "f0"; "v-" etc. when invalid
+/// Prints an id as `v3`, `h7`, `e2` or `f0`; an invalid one as `v-`, `h-`, `e-` or `f-`.
 std::ostream& operator<<(std::ostream& out, VertexId id);
 std::ostream& operator<<(std::ostream& out, HalfedgeId id);
 std::ostream& operator<<(std::ostream& out, EdgeId id);

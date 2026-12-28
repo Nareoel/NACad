@@ -145,6 +145,8 @@ bool sIsInsideOut(const IndexedMesh& mesh, std::span<const Index> faces, Scalar 
 
 }  // namespace
 
+// walks each piece breadth-first from its first face and flips each new neighbour to agree with the face it
+// was reached from; an edge between two visited faces that disagree is a conflict and gets cut
 OrientResult orient(IndexedMesh mesh, OrientationPolicy policy, Scalar insideOutVolumeRatio) {
     const auto faceCount = mesh.triangles.size();
     const EdgeTable table = buildEdgeTable(mesh);

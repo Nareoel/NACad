@@ -18,6 +18,10 @@ struct GLFWwindow;
 
 namespace Viewer {
 
+/// The viewer application: owns the window, the GL context, the scene and ImGui.
+///
+/// On the web the browser keeps calling into the object after main()'s stack frame is gone, so it must not be
+/// an automatic local variable of main(); a static one is fine.
 class App {
    public:
     App() = default;
@@ -25,18 +29,29 @@ class App {
     App& operator=(const App&) = delete;
     ~App();
 
+    /// Creates the window, the GL context, the scene and ImGui.
+    ///
+    /// \return False when the window, the GL context or the shaders can't be set up; the reason is printed.
+    ///     Missing models and textures are only printed.
     bool init();
+    /// Runs the main loop until the window is closed; does nothing unless init() succeeded.
+    ///
+    /// On the web the browser drives the frames and the call never returns.
     void run();
-    // safe to call more than once; also run by the destructor
+    /// Frees the GL objects, ImGui and the window. Safe to call more than once; also run by the destructor.
     void shutdown();
 
-    // forwarded from the GLFW callbacks
+    /// \name Events forwarded from the GLFW callbacks
+    /// \{
     void onFramebufferSize(int width, int height);
     void onKey(int key, int action);
     void onMouseMove(double xPos, double yPos);
     void onScroll(double yOffset);
+    /// \}
 
-    // interactive mode frees the cursor for ImGui; otherwise the mouse looks around
+    /// Switches interactive mode, which frees the cursor for ImGui; otherwise the mouse looks around.
+    ///
+    /// The next mouse event after the switch doesn't turn the camera.
     void setInteractiveMode(bool interactive);
 
    private:

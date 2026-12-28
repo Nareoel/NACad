@@ -57,4 +57,33 @@ Abbreviations *(manual)*: `Tr` means transform (`localTr_`, `projectionTr`). Spe
   why, a math formula or paper reference, a workaround, an invariant the code relies on.
 - Don't restate what the code says (`// increment i`, `// returns the version`), don't narrate steps,
   and don't leave commented-out code. Prefer clearer names over a comment.
-- Comments use `//` and start in lowercase.
+- **Public declarations in headers** use Doxygen comments (`///`), see below. Everything else (private
+  members, `.cpp` files, tests) uses `//` and starts in lowercase.
+
+### Header comments (Doxygen)
+
+A header comment is the contract: what a caller needs to use the declaration correctly. Headers are the
+source of truth for it; the MD files link to them instead of repeating them.
+
+- Start with a one-sentence summary ending in a period (a noun phrase is fine), then a blank `///` line before
+  any details.
+- Skip the comment when the name and type say enough (`vertexCount()`). Not everything needs one.
+- Use `\param`, `\return` and `\pre` only for facts the signature doesn't show: units, ranges, ownership,
+  special values, what the input must fulfil.
+- List every error a caller can get, with its cause.
+- Use a list for three or more parallel facts, and aim for at most 15 lines per comment.
+- Explain how an algorithm works in the `.cpp`, unless callers depend on the outcome (for example, which
+  vertex keeps its id).
+- Use `///<` for short notes after a struct field or enum value.
+- Put symbols such as `\n`, `#` or `<name>` in backticks: Doxygen reads them as commands or HTML.
+- State each fact once.
+
+```cpp
+/// Cuts the mesh so that every edge has at most two faces.
+///
+/// An edge with exactly two faces is never torn.
+///
+/// \pre Indices are valid and no face repeats an index.
+/// \return The cut mesh, the affected edges and one seam per edge split off.
+NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh);
+```

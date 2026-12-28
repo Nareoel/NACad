@@ -8,24 +8,30 @@
 
 namespace Geom {
 
-// triangle soup as produced by readers; may hold unwelded, non-manifold or inconsistently oriented input
+/// A triangle soup as produced by readers.
+///
+/// It may hold unwelded, non-manifold or inconsistently oriented input, and even invalid indices.
 struct IndexedMesh {
     std::vector<Vec3> positions;
     std::vector<Triangle> triangles;
-    // compares values: NaN differs from itself, -0.0 equals +0.0
+    /// Compares values: NaN differs from itself, -0.0 equals +0.0.
     bool operator==(const IndexedMesh&) const = default;
 };
 
+/// Whether every triangle index is below `positions.size()`.
 bool hasValidIndices(const IndexedMesh& mesh);
 
-// checks every position, including ones no triangle references
+/// Whether no position is NaN or infinite, including ones no triangle references.
 bool hasFinitePositions(const IndexedMesh& mesh);
 
-// whether a mesh with this many vertices and faces gets ids below cInvalidIndex for every half-edge and every
-// vertex of the half-edge Mesh, bowtie copies included; Repair::repair() and buildMesh() reject larger input
+/// Whether a mesh of this size fits the ids of the half-edge Mesh.
+///
+/// It does when every half-edge and every vertex gets an id below cInvalidIndex, counting the most copies
+/// that splitting bowties could make (one per face corner). Repair::repair() and buildMesh() reject larger
+/// input.
 bool fitsMeshIds(std::size_t vertexCount, std::size_t faceCount);
 
-// covers all positions, including ones no triangle references
+/// The box around all positions, including ones no triangle references.
 BoundingBox boundingBox(const IndexedMesh& mesh);
 
 }  // namespace Geom

@@ -14,7 +14,10 @@ struct Vertex {
     glm::vec2 texCoord;
 };
 
-// GPU-side mesh: owns its VAO/VBO/EBO, so it is move-only
+/// A mesh on the GPU, with its material and transforms.
+///
+/// It owns its VAO, VBO and EBO, so it is move-only, and it must be created and destroyed while the GL
+/// context is alive. A vertex is transformed by the model transform x the local transform.
 class RenderMesh {
    public:
     RenderMesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices,
@@ -25,6 +28,9 @@ class RenderMesh {
     RenderMesh& operator=(RenderMesh&& other) noexcept;
     ~RenderMesh();
 
+    /// Sets the uniforms `modelTr`, `localTr` and `material`, draws, then clears the material.
+    ///
+    /// \pre `shader` is in use.
     void draw(ShaderProgram& shader) const;
     void setMaterial(const Material& material);
     void setLocalTr(const glm::mat4& tr);
@@ -46,6 +52,7 @@ class RenderMesh {
     void release_();
 };
 
+/// A unit cube around the origin with normals and texture coordinates per side.
 std::unique_ptr<RenderMesh> createCubeRenderMesh(const Material& material);
 
 }  // namespace Viewer

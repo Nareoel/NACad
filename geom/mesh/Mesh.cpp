@@ -109,7 +109,8 @@ bool Mesh::deletedCountsMatchFlags_() const {
 
 // plans without touching the mesh, then reserves every array it grows, then changes links and flags. The
 // code neither throws nor catches: an allocation failure isn't recovered from, but a failed reservation
-// happens before any change
+// happens before any change. The result isn't checked with validate(): that is linear in the whole mesh,
+// while a small batch costs far less
 DeleteResult Mesh::deleteFaces(std::span<const FaceId> faces) {
     std::vector<FaceId> batch(faces.begin(), faces.end());
     std::ranges::sort(batch);

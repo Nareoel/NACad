@@ -8,7 +8,10 @@
 
 namespace Geom {
 
-// an empty box (the default) reports zero for min, max, center, sizes and diagonal length
+/// An axis-aligned bounding box.
+///
+/// An empty box (the default) reports zero for min, max, center, sizes and diagonal length, never the
+/// +-DBL_MAX an empty `Eigen::AlignedBox` holds.
 class BoundingBox {
    public:
     void extend(const Vec3& point);

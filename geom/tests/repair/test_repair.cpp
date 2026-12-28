@@ -611,7 +611,7 @@ TEST_CASE("repair is deterministic: repeated runs give identical arrays") {
     CHECK(first->mesh.triangles == second->mesh.triangles);
     CHECK(first->vertexMap == second->vertexMap);
     sCheckSameReport(first->report, second->report);
-    // the expected arrays are spelled out, so the same test under Node proves native and web agree
+    // the expected arrays are spelled out, so the same test under Node checks that native and web agree
     CHECK(
         first->mesh.triangles ==
         TriangleList{{0, 1, 2}, {0, 2, 3}, {0, 3, 1}, {2, 1, 3}, {4, 5, 6}, {4, 6, 7}, {4, 7, 5}, {6, 5, 7}});

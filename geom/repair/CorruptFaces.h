@@ -10,13 +10,15 @@ namespace Geom::Repair {
 
 struct CorruptFacesResult {
     IndexedMesh mesh;
-    std::vector<Index> faceMap;  // output face -> input face
+    std::vector<Index> faceMap;  ///< output face -> input face
     std::size_t facesWithBadIndex{0};
     std::size_t facesWithNonFiniteVertex{0};
 };
 
-// drops faces with an out-of-range index or a NaN/infinite corner (a bad index wins when both apply);
-// positions are kept, so a non-finite vertex stays until unreferenced vertices are removed
+/// Drops faces with an out-of-range index or a NaN or infinite corner.
+///
+/// A face with both counts as one with a bad index. Positions are kept, so a non-finite vertex stays until
+/// removeUnreferencedVertices().
 CorruptFacesResult dropCorruptFaces(IndexedMesh mesh);
 
 }  // namespace Geom::Repair

@@ -70,6 +70,8 @@ void SeamCutter::nextEpoch_() {
     }
 }
 
+// a walk over the faces around `vertex`. The stamps mark reached faces without clearing a set per call, and
+// an edge's faces are looked up in the shorter face list of its two ends
 std::vector<Index> SeamCutter::fan(Index vertex, std::span<const Index> start,
                                    std::span<const Index> blocked) {
     assert(std::ranges::is_sorted(blocked));

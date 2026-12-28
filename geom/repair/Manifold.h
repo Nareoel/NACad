@@ -12,27 +12,36 @@ namespace Geom::Repair {
 
 struct NonManifoldCutResult {
     IndexedMesh mesh;
-    // the edges that had more than two faces, sorted; every one of them is cut down to at most two
+    /// The edges that had more than two faces, sorted, in input indices. The vertices keep these indices in
+    /// the output, but cutting another edge may leave no output edge between them.
     std::vector<std::array<Index, 2>> nonManifoldEdges;
-    // one per edge split off another, in first-occurrence order; `original` is the side of the lowest face
+    /// One per edge split off another, in first-occurrence order; `original` is the side of the lowest face.
+    /// A seam may have only one end copied.
     std::vector<CutSeam> cutSeams;
 };
 
-// on every edge with more than two faces, groups the faces into sheets: faces joined around either end of the
-// edge through edges with exactly two faces. A sheet holding more than two faces of the edge is regrouped by
-// its fans around the smaller end a alone, each holding at most two of them. A group with a single face on
-// the edge pairs with the next such group that runs along the edge in the opposite direction. The unit (group
-// or pair of groups) with the lowest face keeps the edge; every other one gets a copy of a, and of b too when
-// its fans around b hold no other face of the edge, so a two-face edge is never torn. Afterwards every edge
-// has at most two faces. Each edge split off another one is recorded as a seam; a seam may have only one end
-// copied. Expects valid indices and no repeated index within a face.
+/// Cuts the mesh so that every edge has at most two faces.
+///
+/// An edge with exactly two faces is never torn. The faces of an edge with more are split off one unit (one
+/// or two faces) at a time, never the unit with the lowest face, until at most two faces are left. These may
+/// still run along the edge the same way; orient() handles that. A unit split off gets a copy of one or both
+/// end vertices. Copies are appended to the positions; input vertices keep their indices, but cutting another
+/// edge may later move the remaining faces to a copy too.
+///
+/// \pre The indices are valid and no face repeats an index.
 NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh);
 
-// the number of edges with more than two faces. Expects valid indices.
+/// The number of edges with more than two faces.
+///
+/// \pre The indices are valid.
 std::size_t countNonManifoldEdges(const IndexedMesh& mesh);
 
-// vertices whose faces form more than one fan when faces are joined only across edges with exactly two faces
-// (bowties, and both ends of an edge with more than two faces), ascending. Expects valid indices.
+/// The vertices whose faces form more than one fan, ascending.
+///
+/// Faces are joined only across edges with exactly two faces, so these are the bowties and both ends of every
+/// edge with more than two faces.
+///
+/// \pre The indices are valid.
 std::vector<Index> findNonManifoldVertices(const IndexedMesh& mesh);
 
 }  // namespace Geom::Repair

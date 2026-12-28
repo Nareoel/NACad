@@ -12,8 +12,9 @@ namespace Geom {
 
 class Mesh;
 
-// walks the live ids 0 .. count of one kind of element, skipping deleted slots. MeshT is a parameter only so
-// that Mesh can return these ranges before it is complete; it is always Mesh
+/// Walks the live ids below a slot count in increasing order, skipping deleted slots.
+///
+/// `MeshT` is always Mesh; it is a parameter only so that Mesh can return these ranges before it is complete.
 template <class IdT, class MeshT = Mesh>
 class ElementIterator {
    public:
@@ -59,9 +60,13 @@ class ElementIterator {
     Index count_{0};
 };
 
-// the live elements of one kind, in id order. Holds a pointer to the mesh, which must outlive the range and
-// its iterators (it is borrowed: iterators stay valid after the range object itself is gone); slots the mesh
-// gains after the range was made aren't visited
+/// The live elements of one kind, in id order.
+///
+/// It is a borrowed view: iterators stay valid after the range object is gone. Slots the mesh gains after the
+/// range was made aren't visited.
+///
+/// \pre The mesh outlives the range and its iterators, and garbageCollect() isn't called while they are in
+///     use.
 template <class IdT, class MeshT = Mesh>
 class ElementRange : public std::ranges::view_interface<ElementRange<IdT, MeshT>> {
    public:
@@ -76,12 +81,18 @@ class ElementRange : public std::ranges::view_interface<ElementRange<IdT, MeshT>
     Index slotCount_{0};
 };
 
-// walks the outgoing half-edges of a vertex counter-clockwise, h -> opposite(prev(h)), from halfedge(v), so a
-// boundary vertex starts with its outgoing boundary half-edge; an isolated vertex gives nothing. Yields, per
-// half-edge h: h itself (HalfedgeId), to(h) (VertexId), edge(h) (EdgeId) or face(h) (FaceId, the boundary
-// half-edge is skipped, so a boundary vertex yields valence - 1 faces). Expects a mesh that passes
-// validate(). MeshT is a parameter only so that Mesh can return these ranges before it is complete; it is
-// always Mesh
+/// Walks the outgoing half-edges of a vertex counter-clockwise, `h -> opposite(prev(h))`.
+///
+/// It starts at `halfedge(v)`, so a boundary vertex starts with its outgoing boundary half-edge. An isolated
+/// vertex gives nothing. Per half-edge h it yields, depending on `IdT`:
+/// - HalfedgeId: h itself.
+/// - VertexId: `to(h)`.
+/// - EdgeId: `edge(h)`.
+/// - FaceId: `face(h)`. The boundary half-edge is skipped, so a boundary vertex yields valence - 1 faces.
+///
+/// `MeshT` is always Mesh, see ElementIterator.
+///
+/// \pre The mesh passes validate().
 template <class IdT, class MeshT = Mesh>
 class VertexRingIterator {
    public:
@@ -145,8 +156,11 @@ class VertexRingIterator {
     bool started_{false};
 };
 
-// one lap around a vertex; holds a pointer to the mesh, which must outlive the range and its iterators (it is
-// borrowed: iterators stay valid after the range object itself is gone)
+/// One lap around a vertex, see VertexRingIterator.
+///
+/// It is a borrowed view: iterators stay valid after the range object is gone.
+///
+/// \pre The mesh outlives the range and its iterators, and its topology doesn't change while they are in use.
 template <class IdT, class MeshT = Mesh>
 class VertexRing : public std::ranges::view_interface<VertexRing<IdT, MeshT>> {
    public:

@@ -20,15 +20,18 @@ namespace Geom {
 
 class Mesh;
 
-// a type a property can hold: a copyable object type, not bool (std::vector<bool> has no contiguous storage
-// to hand out as a span; use std::uint8_t)
+/// A type a property can hold: a copyable object type, not `bool`.
+///
+/// `std::vector<bool>` has no contiguous storage to hand out as a span; use `std::uint8_t`.
 template <class T>
 concept PropertyValue = std::is_object_v<T> && !std::is_const_v<T> && !std::is_volatile_v<T> &&
                         std::copy_constructible<T> && std::is_copy_assignable_v<T> && !std::same_as<T, bool>;
 
-// a handle to one property of a Mesh: the number of its column, so it stays valid on copies of the mesh and
-// after garbageCollect(). Default-constructed it is invalid. Mesh checks a handle by its slot and type only,
-// so a handle from another mesh works on a mesh that has a column of the same type in that slot
+/// A handle to one property of a Mesh; default-constructed it is invalid.
+///
+/// It is the number of the property's column, so it stays valid on copies of the mesh and after
+/// garbageCollect(). Mesh checks a handle by slot and type only, so a handle from another mesh works on a
+/// mesh that has a column of the same type in that slot.
 template <class Tag, PropertyValue T>
 class Property {
    public:
@@ -52,9 +55,10 @@ using EdgeProperty = Property<EdgeTag, T>;
 template <class T>
 using FaceProperty = Property<FaceTag, T>;
 
-// the values of one property, indexed by element id (deleted slots included); T is const for a const mesh.
-// It points into the mesh's storage, so any call that adds or removes slots (deleteFaces() appending bowtie
-// copies, garbageCollect()) or removes the property leaves it dangling
+/// The values of one property, indexed by element id (deleted slots included).
+///
+/// `T` is const for a const mesh. The view points into the mesh's storage, so it dangles after any call that
+/// adds or removes slots (deleteFaces() appending vertex copies, garbageCollect()) or removes the property.
 template <class Tag, class T>
 class PropertyView {
    public:
@@ -71,10 +75,11 @@ class PropertyView {
     std::span<T> values_;
 };
 
-// the properties of one kind of element: named, typed columns of equal length (the slot count of the kind).
-// Copying deep-copies every column. A removed column leaves an empty slot that is never reused, so a stale
-// handle can't reach another property; lookup by name is linear. Both are fine because properties are few
-// and long-lived
+/// The properties of one kind of element: named, typed columns of equal length, the slot count of the kind.
+///
+/// Copying copies every column. A removed column leaves an empty slot that is never reused, so a stale handle
+/// can't reach another property. Lookup by name is linear. Both are fine because properties are few and
+/// long-lived.
 class PropertyArrays {
    public:
     PropertyArrays() = default;
@@ -84,7 +89,9 @@ class PropertyArrays {
     PropertyArrays& operator=(PropertyArrays&&) noexcept = default;
     ~PropertyArrays() = default;
 
-    // the new column's slot, std::nullopt when the name is taken
+    /// Adds a column of `size` values.
+    ///
+    /// \return The new column's slot, or `std::nullopt` when the name is taken.
     template <PropertyValue T>
     std::optional<Index> add(std::string name, std::size_t size, const T& init) {
         if (find_(name) != cInvalidIndex) {
@@ -93,7 +100,9 @@ class PropertyArrays {
         columns_.push_back(std::make_unique<Column<T>>(std::move(name), std::vector<T>(size, init)));
         return static_cast<Index>(columns_.size() - 1);
     }
-    // std::nullopt when there is no column of that name or it holds another type
+    /// The slot of the column with that name.
+    ///
+    /// \return `std::nullopt` when there is no such column or it holds another type.
     template <PropertyValue T>
     std::optional<Index> find(std::string_view name) const {
         const Index slot = find_(name);
@@ -102,19 +111,19 @@ class PropertyArrays {
         }
         return slot;
     }
-    // whether the slot holds a live column of type T
+    /// Whether the slot holds a live column of type T.
     template <PropertyValue T>
     bool has(Index slot) const {
         return column_<T>(slot) != nullptr;
     }
-    // does nothing unless the slot holds a live column of type T
+    /// Removes the column; does nothing unless has<T>(slot).
     template <PropertyValue T>
     void remove(Index slot) {
         if (has<T>(slot)) {
             columns_[slot].reset();
         }
     }
-    // empty unless the slot holds a live column of type T
+    /// The column's values; empty unless has<T>(slot).
     template <PropertyValue T>
     std::span<T> values(Index slot) {
         auto* column = const_cast<Column<T>*>(std::as_const(*this).column_<T>(slot));
@@ -126,14 +135,16 @@ class PropertyArrays {
         return column != nullptr ? std::span<const T>(column->values) : std::span<const T>();
     }
 
-    // in the order they were added
+    /// The names of the live columns, in the order they were added.
     std::vector<std::string> names() const;
-    // appends to every column a copy of its value at each of `slots`, in order. Every column is reserved
-    // before any grows, so a failed reservation changes nothing (allocation failure isn't recovered from,
-    // and copying a value such as a std::string may allocate too)
+    /// Appends to every column a copy of its value at each of `slots`, in order.
+    ///
+    /// Every column is reserved before any grows, so a failed reservation changes nothing. Allocation failure
+    /// isn't recovered from, though, and copying a value such as a `std::string` may allocate too.
     void appendCopies(std::span<const Index> slots);
-    // moves the value at old slot i to map[i] (map[i] <= i and increasing, cInvalidIndex drops it), then cuts
-    // every column to `size`
+    /// Moves the value at old slot i to `map[i]`, then cuts every column to `size`.
+    ///
+    /// \param map One entry per old slot: cInvalidIndex drops the value, the others increase and are <= i.
     void compact(std::span<const Index> map, std::size_t size);
 
    private:

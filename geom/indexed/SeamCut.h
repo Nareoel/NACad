@@ -11,34 +11,43 @@
 
 namespace Geom {
 
-// an edge that was cut open: the faces on one side use `original`, the faces on the other use `copy`, which
-// sits exactly at the same positions; when only one end was split, the other end is the same in both
+/// An edge that was cut open.
+///
+/// The faces on one side use `original`, the faces on the other side use `copy`, which sits exactly at the
+/// same positions. When only one end was split, the other end is the same in both. The names only tell the
+/// sides apart: a vertex of `original` may itself be a copy that another cut made.
 struct CutSeam {
     std::array<Index, 2> original;
     std::array<Index, 2> copy;
 };
 
-// splits vertices of a mesh one by one, keeping the faces around every vertex up to date. Expects valid
-// indices and no repeated index within a face. Every `blocked` span must be sorted ascending.
+/// Splits vertices of a mesh one by one, keeping the faces around every vertex up to date.
+///
+/// \pre The mesh has valid indices and no repeated index within a face. Every `blocked` span is sorted
+///     ascending.
 class SeamCutter {
    public:
     explicit SeamCutter(IndexedMesh mesh);
 
     const IndexedMesh& mesh() const;
+    /// Moves the mesh out; the cutter must not be used afterwards.
     IndexedMesh takeMesh();
 
-    // ascending
+    /// The faces that use both vertices, ascending.
     std::vector<Index> facesWithEdge(Index a, Index b) const;
 
-    // the faces that use `vertex` and can be reached from `start` around it through edges with exactly two
-    // faces, never entering a face of `blocked`; ascending
+    /// The faces around `vertex` that can be reached from `start`, ascending.
+    ///
+    /// The walk crosses edges with exactly two faces only and never enters a face of `blocked`. Faces of
+    /// `start` that don't use `vertex` are ignored.
     std::vector<Index> fan(Index vertex, std::span<const Index> start, std::span<const Index> blocked = {});
 
-    // gives `vertex` a new copy in the faces of fan(vertex, start, blocked); returns the copy, or `vertex`
-    // itself when no face of `start` uses it
+    /// Gives `vertex` a new copy in the faces of `fan(vertex, start, blocked)`.
+    ///
+    /// \return The copy, or `vertex` itself when no face of `start` uses it.
     Index splitVertex(Index vertex, std::span<const Index> start, std::span<const Index> blocked = {});
 
-    // splits both ends of edge (a, b) for the faces reachable from `start`
+    /// Splits both ends of edge (a, b) for the faces reachable from `start`, `a` first, see splitVertex().
     CutSeam cutEdge(Index a, Index b, std::span<const Index> start, std::span<const Index> blocked = {});
 
    private:

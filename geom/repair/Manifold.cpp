@@ -27,10 +27,10 @@ bool sRunsFrom(const Triangle& triangle, Index a, Index b) {
     return false;
 }
 
-// the faces of edge (a, b), ascending, grouped into sheets: faces of the edge in the same fan around a or b.
-// A sheet with more than two faces of the edge is regrouped by its fans around a alone; each fan holds at
-// most two of them, because a fan never crosses the edge, so faces of the edge can only be its two ends.
-// Groups are ordered by their lowest face.
+// the faces of edge (a, b), ascending, grouped into sheets: faces of the edge in the same fan around a or b,
+// where a fan joins faces across edges with exactly two faces. A sheet with more than two faces of the edge
+// is regrouped by its fans around a alone; each fan holds at most two of them, because a fan never crosses
+// the edge, so faces of the edge can only be its two ends. Groups are ordered by their lowest face.
 std::vector<std::vector<Index>> sSheets(SeamCutter& cutter, const std::vector<Index>& faces, Index a,
                                         Index b) {
     const auto positionOf = [&faces](Index face) {
@@ -142,6 +142,8 @@ std::vector<CutSeam> sSeams(const IndexedMesh& mesh, const std::vector<Index>& o
 
 }  // namespace
 
+// each edge (a, b) has a < b, so the smaller end is the one that is always copied. units[0], which holds the
+// edge's lowest face, always keeps the edge; units[1] is split off in each pass
 NonManifoldCutResult cutNonManifoldEdges(IndexedMesh mesh) {
     NonManifoldCutResult result;
     {
